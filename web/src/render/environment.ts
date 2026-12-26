@@ -23,6 +23,7 @@ const FOG_FAR_FRACTION = 1.0;
 // where larger offsets visibly detach the tires' shadows from their contact
 // patches; farther ones can afford a safer margin.
 const NEAR_SHADOW_BIAS_TEXELS = { depth: 0.5, normal: 0.8 };
+const WALL_NORMAL_BIAS_SCALE = 3;
 const FAR_SHADOW_BIAS_TEXELS = { depth: 1.5, normal: 2.0 };
 // [m] end of the first cascade: just past the car as seen from the chase
 // camera (7.5 m back), so the car's own shadow gets the finest texels.
@@ -72,6 +73,10 @@ export function trackBounds(track: Track): TrackBounds {
  * which would push the lookup *into* the surface and self-shadow it. Flip
  * the offset toward the sun instead; faces turned away from the sun get no
  * direct light, so their lookup doesn't matter.
+ *
+ * Upright surfaces also get a larger offset: walls catch the sun at grazing
+ * angles and need it, while the road must keep the small one (see
+ * NEAR_SHADOW_BIAS_TEXELS).
  */
 function installSunFacingNormalBias(sun: THREE.Vector3): void {
   const marker = "vec4 shadowWorldPosition;";
@@ -80,6 +85,7 @@ function installSunFacingNormalBias(sun: THREE.Vector3): void {
   THREE.ShaderChunk.shadowmap_vertex = chunk.replace(
     marker,
     `if (dot(shadowWorldNormal, vec3(${sun.x.toFixed(6)}, ${sun.y.toFixed(6)}, ${sun.z.toFixed(6)})) < 0.0) shadowWorldNormal = -shadowWorldNormal;
+    shadowWorldNormal *= mix(${WALL_NORMAL_BIAS_SCALE.toFixed(1)}, 1.0, abs(shadowWorldNormal.y));
     ${marker}`,
   );
 }
@@ -99,6 +105,12 @@ export class Environment {
   readonly envMap: THREE.Texture;
   private readonly sunDir: THREE.Vector3;
   private csm: CSM | null = null;
+  /**
+   * What the cascades are fitted to: follows the real camera but keeps the
+   * widest field of view it can take. Refitting whenever the speed effect
+   * changes the view would resize the shadow texels and make edges crawl.
+   */
+  private readonly shadowCamera = new THREE.PerspectiveCamera();
   private plainSun: THREE.DirectionalLight | null = null;
 
   /** Must be constructed before any material is compiled (installs the fog shader). */
@@ -108,6 +120,7 @@ export class Environment {
     private readonly camera: THREE.PerspectiveCamera,
     track: Track,
     private readonly atmosphere: AtmosphereParams,
+    private readonly maxFovDeg: number,
   ) {
     installSkyFog(atmosphere);
     const sky = bakeSky(renderer, atmosphere);
@@ -142,9 +155,10 @@ export class Environment {
    */
   setQuality(preset: QualityPreset): void {
     this.removeSun();
+    this.fitShadowCamera();
     if (preset.shadowCascades > 0) {
       const csm = new CSM({
-        camera: this.camera,
+        camera: this.shadowCamera,
         parent: this.scene,
         cascades: preset.shadowCascades,
         maxFar: preset.shadowFar,
@@ -174,8 +188,9 @@ export class Environment {
     for (const material of this.litMaterials()) material.dispose();
   }
 
-  /** Call whenever the camera's projection changes (resize, field of view). */
-  onProjectionChange(): void {
+  /** Call whenever the camera's aspect ratio changes. */
+  resize(): void {
+    this.fitShadowCamera();
     if (!this.csm) return;
     this.csm.updateFrustums();
     this.applyShadowBias();
@@ -190,7 +205,14 @@ export class Environment {
     if (this.plainSun) this.plainSun.intensity = this.atmosphere.sunIntensity * (1 - tunnelDepth);
     if (!this.csm) return;
     this.camera.updateMatrixWorld();
+    this.shadowCamera.matrixWorld.copy(this.camera.matrixWorld);
     this.csm.update();
+  }
+
+  private fitShadowCamera(): void {
+    const { near, far, aspect } = this.camera;
+    Object.assign(this.shadowCamera, { near, far, aspect, fov: this.maxFovDeg });
+    this.shadowCamera.updateProjectionMatrix();
   }
 
   private applyShadowBias(): void {

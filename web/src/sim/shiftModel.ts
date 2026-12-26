@@ -60,6 +60,10 @@ export function updateGear(prevGear: number, speedMps: number, params: ShiftPara
     gear -= 1;
   }
   const { slope, intercept } = params.gearRpmCoeffs[gear - 1];
-  const rpm = clamp(intercept + slope * speedMps, params.idleRpm, params.redlineRpm);
+  // idleRpm is the low end of what a race lap ever shows, so it is no floor
+  // for 1st gear: there the fitted line runs on down to a standstill, and the
+  // engine revs up from the launch instead of sitting at idleRpm until ~70 km/h.
+  const floor = gear === 1 ? 0 : params.idleRpm;
+  const rpm = clamp(intercept + slope * speedMps, floor, params.redlineRpm);
   return { gear, rpm };
 }

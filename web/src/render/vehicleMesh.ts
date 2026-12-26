@@ -134,6 +134,12 @@ const WHEEL_INSET_FROM_END = 0.5; // distance from the front/rear bumper to each
 const RIM_RADIUS = WHEEL_RADIUS * 0.55;
 const ROLL_CENTER_HEIGHT = WHEEL_RADIUS; // chassis roll axis at axle height, display-only choice (design 6.8.2)
 
+/** Car-local box around everything visible of the car, excluding the road under it (design 6.6.1's motion blur). */
+export const VEHICLE_BOUNDS = new THREE.Box3(
+  new THREE.Vector3(-1.25, 0.03, -(REAR_LENGTH + 0.25)),
+  new THREE.Vector3(1.25, 1.5, NOSE_LENGTH + FRONT_WING_DEPTH + 0.1),
+);
+
 const BODY_LENGTH = NOSE_LENGTH + REAR_LENGTH;
 
 const BODY_COLOR = 0xb80a14;

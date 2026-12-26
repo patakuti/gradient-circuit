@@ -83,6 +83,8 @@ export function createControls(
   qualityOptions: QualityOption[],
   activeQualityId: string,
   onQualitySelect: (id: string) => void,
+  initialSpeedEffects: boolean,
+  onSpeedEffectsToggle: (enabled: boolean) => void,
   initialMuted: boolean,
   onMuteToggle: (muted: boolean) => void,
   androidControls: AndroidControlsConfig | null,
@@ -220,6 +222,18 @@ export function createControls(
   qualitySelect.addEventListener("change", () => onQualitySelect(qualitySelect.value));
   qualityRow.appendChild(qualitySelect);
   root.appendChild(qualityRow);
+
+  // Speed effects on/off (design 6.6.1): field of view, shake, motion blur.
+  let speedEffects = initialSpeedEffects;
+  const speedEffectsButton = document.createElement("button");
+  const speedEffectsLabel = () => `speed effects: ${speedEffects ? "on" : "off"}`;
+  speedEffectsButton.textContent = speedEffectsLabel();
+  speedEffectsButton.addEventListener("click", () => {
+    speedEffects = !speedEffects;
+    speedEffectsButton.textContent = speedEffectsLabel();
+    onSpeedEffectsToggle(speedEffects);
+  });
+  root.appendChild(speedEffectsButton);
 
   let muted = initialMuted;
   const muteButton = document.createElement("button");
