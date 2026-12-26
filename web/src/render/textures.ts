@@ -22,7 +22,7 @@ export function createAsphaltTexture(): THREE.CanvasTexture {
   if (!ctx) throw new Error("2D canvas context unavailable");
 
   // Base asphalt: dark grey with subtle per-pixel noise for texture.
-  ctx.fillStyle = "#3a3a3d";
+  ctx.fillStyle = "#4a4a4b";
   ctx.fillRect(0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
 
   const imageData = ctx.getImageData(0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
@@ -81,17 +81,31 @@ export function createNumberDecalTexture(digits: string): THREE.CanvasTexture {
   return texture;
 }
 
+// Packed for three.js's roughnessMap (green) / metalnessMap (blue).
+const WALL_SURFACE = "rgb(0, 225, 0)";
+const GLASS_SURFACE = "rgb(0, 30, 150)";
+const CURTAIN_SURFACE = "rgb(0, 90, 0)";
+
 /**
  * Window-grid building facade, used by render/cityScenery.ts for Monaco's
- * skyline (design 6.12). A shared base texture is cloned per building so
- * each can set its own `.repeat` without affecting the others.
+ * skyline (design 6.12). `surfaceMap` holds roughness (G) and metalness (B)
+ * for the same grid: window panes are smooth and reflect the sky, walls are
+ * matte (design 6.7.3).
  */
-export function createWindowTexture(): THREE.CanvasTexture {
+export function createWindowTextures(): { map: THREE.CanvasTexture; surfaceMap: THREE.CanvasTexture } {
   const canvas = document.createElement("canvas");
   canvas.width = TEXTURE_SIZE;
   canvas.height = TEXTURE_SIZE;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("2D canvas context unavailable");
+
+  const surfaceCanvas = document.createElement("canvas");
+  surfaceCanvas.width = TEXTURE_SIZE;
+  surfaceCanvas.height = TEXTURE_SIZE;
+  const surfaceCtx = surfaceCanvas.getContext("2d");
+  if (!surfaceCtx) throw new Error("2D canvas context unavailable");
+  surfaceCtx.fillStyle = WALL_SURFACE;
+  surfaceCtx.fillRect(0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
 
   // Background (design 6.12.1, P18 follow-up): was a medium blue-grey
   // (#4a4a52) that, multiplied against `material.color` (MeshStandardMaterial
@@ -119,16 +133,88 @@ export function createWindowTexture(): THREE.CanvasTexture {
       // warm brown, for the same reason as the background above -- windows
       // cover most of the facade area, so a near-black fill dominated the
       // final look regardless of the wall color.
-      ctx.fillStyle = Math.random() < 0.35 ? "#f7e9b8" : "#4a4038";
-      ctx.fillRect(c * cellW + marginW, r * cellH + marginH, cellW - marginW * 2, cellH - marginH * 2);
+      const curtained = Math.random() < 0.35;
+      const pane = [c * cellW + marginW, r * cellH + marginH, cellW - marginW * 2, cellH - marginH * 2] as const;
+      ctx.fillStyle = curtained ? "#f7e9b8" : "#4a4038";
+      ctx.fillRect(...pane);
+      surfaceCtx.fillStyle = curtained ? CURTAIN_SURFACE : GLASS_SURFACE;
+      surfaceCtx.fillRect(...pane);
     }
   }
 
-  const texture = new THREE.CanvasTexture(canvas);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const surfaceMap = new THREE.CanvasTexture(surfaceCanvas);
+  for (const texture of [map, surfaceMap]) {
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = 8;
+  }
+  return { map, surfaceMap };
+}
+
+/**
+ * Tileable wave normal map for the harbor (design 6.7.3): a sum of sine
+ * waves whose wave numbers are whole cycles per tile, so it repeats without
+ * a seam.
+ */
+export function createWaterNormalTexture(): THREE.DataTexture {
+  const size = 256;
+  const waves: { kx: number; ky: number; amplitude: number; phase: number }[] = [];
+  for (let i = 0; i < 28; i++) {
+    const cycles = 2 + Math.random() * 16;
+    const direction = (Math.random() - 0.5) * 2.4;
+    waves.push({
+      kx: Math.round(cycles * Math.cos(direction)),
+      ky: Math.round(cycles * Math.sin(direction)),
+      amplitude: 1 / cycles,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let dx = 0;
+      let dy = 0;
+      for (const w of waves) {
+        const slope = w.amplitude * Math.cos(2 * Math.PI * ((w.kx * x + w.ky * y) / size) + w.phase);
+        dx += w.kx * slope;
+        dy += w.ky * slope;
+      }
+      const scale = 0.18;
+      const length = Math.hypot(dx * scale, dy * scale, 1);
+      const i = (y * size + x) * 4;
+      data[i] = 127.5 * (1 - (dx * scale) / length);
+      data[i + 1] = 127.5 * (1 - (dy * scale) / length);
+      data[i + 2] = 127.5 * (1 + 1 / length);
+      data[i + 3] = 255;
+    }
+  }
+  const texture = new THREE.DataTexture(data, size, size);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
   return texture;
+}
+
+/** Soft dark ellipse laid under the car (design 6.7.3). */
+export function createContactShadowTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("2D canvas context unavailable");
+  const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gradient.addColorStop(0, "rgba(0,0,0,1)");
+  gradient.addColorStop(0.55, "rgba(0,0,0,0.8)");
+  gradient.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(canvas);
 }
 
 /**

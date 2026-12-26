@@ -78,6 +78,16 @@ In Auto mode, the target speed is the lesser of the course's fastest clean lap's
 
 Procedurally generated scenery (no external 3D assets) surrounds the track, styled to match each course's character: Monaco has buildings, a tunnel section, a harbor section (water and yachts), and curb ribbons at the specific corners listed above; Suzuka has curbs (the full way around), grass, and trees. Monaco's buildings use a palette of pale tones (cream, ochre, terracotta, soft pink, etc.) evoking a Mediterranean streetscape, and Suzuka's trees mix broadleaf-style (rounded canopies) and conifer-style (cones). Monaco also keeps the course's right side free of buildings from Anthony Noghes (T18/19) through to Massenet (T3) — the start/finish straight, Sainte Devote, and the Beau Rivage climb.
 
+The sky (gradient, sun, clouds), sunlight, shadows and reflections are also generated in code, with a light setup per course. Inside Monaco's tunnel it gets darker and the exposure adapts as you enter and leave. The "graphics" dropdown sets the quality and can be changed while driving; the choice is remembered:
+
+| Graphics | Shadows | Bloom |
+|---|---|---|
+| Low (default on touch devices) | Contact shadow under the car only | No |
+| Medium | Sun shadows up to 120 m | No |
+| High (default on desktop) | Finer sun shadows up to 260 m | Yes |
+
+With `?debug=1`, adding `&s=<meters>` starts the drive at that distance along the course.
+
 `npm run build` outputs a production build to `web/dist/`. `npm run lint` runs ESLint (it will flag any `import` of `three` from under `sim/`).
 
 ### Android (`web/android/`)
@@ -86,7 +96,7 @@ Opening the app in a browser on a touch-primary device (e.g. a smartphone) switc
 
 - **Steering**: tilt the device left/right
 - **Throttle/brake**: touch pedals at the bottom left (brake) and bottom right (throttle), or select "Tilt" in the settings panel's "throttle/brake" dropdown to use front/back tilt instead (tilt forward = throttle, tilt back = brake)
-- **Settings panel**: opened/closed with the "☰" button at the top right (driving pauses while it's open). It bundles drive mode switching (Manual/Assist 25/50/75%/Auto), tilt calibration, a reset button (equivalent to the `R` key), camera/course selection, mute, and vibration on/off
+- **Settings panel**: opened/closed with the "☰" button at the top right (driving pauses while it's open). It bundles drive mode switching (Manual/Assist 25/50/75%/Auto), tilt calibration, a reset button (equivalent to the `R` key), camera/course selection, graphics quality, mute, and vibration on/off
 - **Vibration**: the device vibrates (Web Vibration API, `web/src/haptics/vibration.ts`) when you ride a curb, drive on grass, hit the barrier, brake (not at low speed), or exceed the grip limit in a corner (the same moment the cornering-scrub sound starts). Only the strongest applies at a time (barrier > curb > grass > grip limit > brake), and each is a different pulse pattern since the vibration strength itself can't be controlled. It stops while the settings panel is open or the app is in the background. The pulse patterns are tuning constants, not yet confirmed on a real device.
 - **HUD**: the top-left display is reduced to just speed / lap / mode. More detail (throttle/brake/steer %, elevation, surface type, etc.) is available in the settings panel or the `?debug=1` debug overlay
 

@@ -14,7 +14,8 @@ import { add, scale } from "../sim/vec";
 import type { CourseFeature, CourseKind } from "../course/catalog";
 import { barrierOffsetAt } from "../sim/surface";
 import type { Track, TrackSample } from "../sim/track";
-import { buildStrip } from "./scenery";
+import { buildStrip, enableShadows } from "./scenery";
+import { shadeStrip } from "./tunnelShade";
 
 const BARRIER_HEIGHT_M = 1.0;
 
@@ -38,6 +39,7 @@ export function buildBarriers(track: Track, courseKind: CourseKind, features: Co
   const curbFeatures = features.filter((f) => f.type === "curb");
   const material = new THREE.MeshStandardMaterial({
     color: 0xd6d6d6,
+    vertexColors: true, // tunnel darkness (design 6.7.3)
     roughness: 0.6,
     side: THREE.DoubleSide,
   });
@@ -50,7 +52,8 @@ export function buildBarriers(track: Track, courseKind: CourseKind, features: Co
       (sample) => edgeAt(courseKind, sample, side, curbFeatures),
       (sample) => add(edgeAt(courseKind, sample, side, curbFeatures), { x: 0, y: BARRIER_HEIGHT_M, z: 0 }),
     );
-    group.add(new THREE.Mesh(geometry, material));
+    group.add(new THREE.Mesh(shadeStrip(geometry, track, features), material));
   }
+  enableShadows(group);
   return group;
 }

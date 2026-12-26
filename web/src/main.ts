@@ -16,7 +16,10 @@ import { buildTrackMesh } from "./render/trackMesh";
 import { buildBarriers } from "./render/barrier";
 import { buildEmbankment, computeCircuitFenceAnchors } from "./render/embankment";
 import { buildTerrain } from "./render/terrain";
-import { setupEnvironment } from "./render/environment";
+import { Environment } from "./render/environment";
+import { RenderPipeline } from "./render/pipeline";
+import { QUALITY_PRESETS, qualityPreset, type QualityPreset } from "./render/quality";
+import { tunnelDepthAt, tunnelLightAt } from "./render/tunnelShade";
 import { buildVehicleMesh, WHEEL_RADIUS } from "./render/vehicleMesh";
 import { buildScenery } from "./render/scenery";
 import { maxSteerAngleAt, resetVehicle, stepVehicle, type VehicleInput, type VehicleState } from "./sim/vehicle";
@@ -208,7 +211,18 @@ function saveVibrationEnabled(enabled: boolean): void {
   saveSetting(VIBRATION_STORAGE_KEY, enabled ? "1" : "0");
 }
 
+// design 6.7.3: touch devices start on Low until their frame rate has been
+// measured on real hardware; desktop starts on High.
+const QUALITY_STORAGE_KEY = "gradient-circuit:quality";
+function loadQuality(): QualityPreset {
+  const fallback = IS_TOUCH_PRIMARY ? "low" : "high";
+  return qualityPreset(loadSetting(QUALITY_STORAGE_KEY, fallback)) ?? qualityPreset(fallback)!;
+}
+
 const DEBUG = new URLSearchParams(window.location.search).get("debug") === "1";
+// design 6.7.3: `?debug=1&s=<m>` starts the drive at a given distance along
+// the course, to inspect one spot (tunnel, crossover, ...) without a lap.
+const DEBUG_START_S = DEBUG ? Number(new URLSearchParams(window.location.search).get("s") ?? 0) || 0 : 0;
 // design 6.10: `?course=<id>` picks which course/<id>.json to load, same
 // query-parameter convention as `?debug=1`.
 const COURSE_ID = new URLSearchParams(window.location.search).get("course") ?? DEFAULT_COURSE_ID;
@@ -234,18 +248,10 @@ function createScene(): { scene: THREE.Scene; camera: THREE.PerspectiveCamera; r
   );
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(window.devicePixelRatio);
-  renderer.setSize(window.innerWidth, window.innerHeight);
 
   const app = document.getElementById("app");
   if (!app) throw new Error("#app element not found");
   app.appendChild(renderer.domElement);
-
-  window.addEventListener("resize", () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-  });
 
   return { scene, camera, renderer };
 }
@@ -295,9 +301,11 @@ async function main() {
   );
 
   const track = Track.from(course);
-  const environment = setupEnvironment(scene, track);
   const courseOption = COURSE_CATALOG.find((option) => option.id === COURSE_ID) ?? COURSE_CATALOG[0];
-  scene.add(buildTrackMesh(track));
+  const features = courseOption.features ?? [];
+  const pipeline = new RenderPipeline(renderer, scene, camera);
+  const environment = new Environment(renderer, scene, camera, track, courseOption.atmosphere);
+  scene.add(buildTrackMesh(track, features));
   // design 6.13.3/6.7 (P13 follow-up): the barrier is now drawn for every
   // course kind, at sim/surface.ts's barrierOffsetAt() -- for a permanent
   // circuit that's a full grass-width beyond the curb/grass/trees (render/
@@ -331,10 +339,22 @@ async function main() {
     ),
   );
   scene.add(buildScenery(track, courseOption, environment.groundY));
-  const vehicleMesh = buildVehicleMesh();
+  const vehicleMesh = buildVehicleMesh(environment.envMap);
   scene.add(vehicleMesh.group);
 
-  let vehicle: VehicleState = { s: 0, speed: 0, lap: 0, lateralOffset: 0, yaw: 0, steer: 0 };
+  function applyQuality(preset: QualityPreset): void {
+    pipeline.setQuality(preset);
+    environment.setQuality(preset);
+  }
+  applyQuality(loadQuality()); // after the whole scene is assembled (design 6.7.3)
+  window.addEventListener("resize", () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    pipeline.resize();
+    environment.onProjectionChange();
+  });
+
+  let vehicle: VehicleState = { s: DEBUG_START_S, speed: 0, lap: 0, lateralOffset: 0, yaw: 0, steer: 0 };
   // design 6.14.5/6.14.6 default is "auto"; persisted so a course change doesn't reset it
   let combinedModeId = loadCombinedModeId();
   let driveMode: DriveMode = combinedModeOption(combinedModeId).mode;
@@ -479,6 +499,14 @@ async function main() {
     COURSE_CATALOG,
     COURSE_ID,
     selectCourse,
+    QUALITY_PRESETS,
+    loadQuality().id,
+    (id) => {
+      const preset = qualityPreset(id);
+      if (!preset) return;
+      saveSetting(QUALITY_STORAGE_KEY, id);
+      applyQuality(preset);
+    },
     loadMuted(),
     (muted) => {
       engineAudio.setMuted(muted);
@@ -764,7 +792,10 @@ async function main() {
         : undefined,
     );
 
-    renderer.render(scene, camera);
+    vehicleMesh.setSkyLight(tunnelLightAt(vehicle.s, features));
+    const tunnelDepth = tunnelDepthAt(vehicle.s, features);
+    environment.update(tunnelDepth);
+    pipeline.render(tunnelDepth, frameDt);
   }
   animate();
 }

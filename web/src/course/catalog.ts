@@ -50,6 +50,24 @@ export interface CourseOption {
   label: string;
   kind: CourseKind;
   features?: CourseFeature[];
+  atmosphere: CourseAtmosphere;
+}
+
+/**
+ * Per-course light (requirement 4.11, design 6.7.3), consumed by
+ * render/atmosphere.ts. Chosen for looks, not a reconstruction of the sun's
+ * position at race time.
+ */
+export interface CourseAtmosphere {
+  sunElevationDeg: number; // above the horizon
+  sunAzimuthDeg: number; // around world Y, 0 = +Z, 90 = +X
+  sunColor: number;
+  sunIntensity: number;
+  zenithColor: number;
+  horizonColor: number;
+  glowColor: number; // extra warmth toward the sun
+  cloudCover: number; // [0, 1]
+  groundBounceColor: number; // light bounced up from the surroundings
 }
 
 export const COURSE_CATALOG: CourseOption[] = [
@@ -57,6 +75,18 @@ export const COURSE_CATALOG: CourseOption[] = [
     id: "monaco",
     label: "Monaco",
     kind: "street",
+    // Mediterranean early summer: high contrast, deep blue, few clouds.
+    atmosphere: {
+      sunElevationDeg: 42,
+      sunAzimuthDeg: 215,
+      sunColor: 0xffedd2,
+      sunIntensity: 4.2,
+      zenithColor: 0x2f6fc4,
+      horizonColor: 0xb4d0e6,
+      glowColor: 0xffd9a0,
+      cloudCover: 0.3,
+      groundBounceColor: 0x8a8274,
+    },
     features: [
       { type: "tunnel", sStart: 1450, sEnd: 1760 },
       { type: "harbor", sStart: 1760, sEnd: 2900, side: "left" },
@@ -122,7 +152,23 @@ export const COURSE_CATALOG: CourseOption[] = [
       { type: "embankment", sStart: 1126, sEnd: 1184, side: "left", floorY: 61.1 },
     ],
   },
-  { id: "suzuka", label: "Suzuka", kind: "circuit" },
+  {
+    id: "suzuka",
+    label: "Suzuka",
+    kind: "circuit",
+    // Japanese spring: softer sun, paler sky, more cloud.
+    atmosphere: {
+      sunElevationDeg: 38,
+      sunAzimuthDeg: 130,
+      sunColor: 0xfff0dc,
+      sunIntensity: 3.8,
+      zenithColor: 0x4481c8,
+      horizonColor: 0xc3d5e2,
+      glowColor: 0xffe0b0,
+      cloudCover: 0.6,
+      groundBounceColor: 0x55603f,
+    },
+  },
 ];
 
 export const DEFAULT_COURSE_ID = "monaco";

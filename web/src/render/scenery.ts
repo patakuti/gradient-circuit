@@ -91,6 +91,23 @@ export function createRng(seed: number): () => number {
   };
 }
 
+/**
+ * Makes a subtree cast and receive shadows (design 6.7.3). Flat ground that
+ * lies on the terrain has nothing to cast onto and would only shadow itself
+ * in stripes: tag it with `markGround()` so it just receives.
+ */
+export function enableShadows(root: THREE.Object3D): void {
+  root.traverse((object) => {
+    object.castShadow = object.userData.ground !== true;
+    object.receiveShadow = true;
+  });
+}
+
+export function markGround<T extends THREE.Object3D>(object: T): T {
+  object.userData.ground = true;
+  return object;
+}
+
 export function buildScenery(track: Track, course: CourseOption, groundY: number): THREE.Group {
   const group = new THREE.Group();
   group.name = "scenery";
@@ -99,5 +116,6 @@ export function buildScenery(track: Track, course: CourseOption, groundY: number
   } else {
     group.add(buildCircuitScenery(track));
   }
+  enableShadows(group);
   return group;
 }

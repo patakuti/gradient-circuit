@@ -24,7 +24,8 @@
  */
 
 import * as THREE from "three";
-import { createNumberDecalTexture } from "./textures";
+import { createContactShadowTexture, createNumberDecalTexture } from "./textures";
+import { enableShadows } from "./scenery";
 
 const GROUND_CLEARANCE = 0.25; // ride height shared by the whole body
 
@@ -32,7 +33,7 @@ const NOSE_LENGTH = 1.8;
 const NOSE_BASE_RADIUS = 0.25; // root radius, matches the old NOSE_WIDTH/2
 const NOSE_TIP_RADIUS = 0.08; // design 6.8.1: tapered instead of a flat-fronted box
 const NOSE_VERTICAL_SCALE = 0.6; // flattens the circular cross-section so the top stays at 0.55 m (see design 6.8.1)
-const NOSE_RADIAL_SEGMENTS = 12;
+const NOSE_RADIAL_SEGMENTS = 24;
 
 const REAR_LENGTH = 2.4;
 const REAR_WIDTH = 1.6;
@@ -135,7 +136,7 @@ const ROLL_CENTER_HEIGHT = WHEEL_RADIUS; // chassis roll axis at axle height, di
 
 const BODY_LENGTH = NOSE_LENGTH + REAR_LENGTH;
 
-const BODY_COLOR = 0xd6182a;
+const BODY_COLOR = 0xb80a14;
 const SECONDARY_COLOR = 0x1e2226; // two-tone panel (side pods, nose tip band) -- design 6.8.1
 const ACCENT_COLOR = 0xf2f2f2; // livery stripe
 const WING_COLOR = 0x1a1a1a; // wings/struts: dark, so they read against the red body from any angle
@@ -155,6 +156,39 @@ export interface VehicleMeshHandles {
   frontSteerPivots: [THREE.Group, THREE.Group];
   /** [frontLeft, frontRight, rearLeft, rearRight]. Rotate `.rotation.x` for the rolling animation. */
   wheelAxles: [THREE.Group, THREE.Group, THREE.Group, THREE.Group];
+  /** Scales how strongly the sky lights and reflects in the car (1 = open air, lower in tunnels, design 6.7.3). */
+  setSkyLight(intensity: number): void;
+}
+
+// Contact shadow (design 6.7.3): shadow maps only block the sun, so without
+// this the ground right under the floor would still get full sky light.
+const CONTACT_SHADOW_WIDTH = 2.5;
+const CONTACT_SHADOW_LENGTH = 5.4;
+const CONTACT_SHADOW_OPACITY = 0.7;
+const CONTACT_SHADOW_HEIGHT = 0.02; // above the road, avoids z-fighting
+// A tighter, darker one under each tire, which is what plants the car on
+// the road where there is no sun shadow (shade, tunnels, Low quality).
+const TIRE_SHADOW_WIDTH = WHEEL_THICKNESS + 0.18;
+const TIRE_SHADOW_LENGTH = 0.75;
+const TIRE_SHADOW_OPACITY = 0.9;
+
+/** @param tires ground positions of the four wheels */
+function buildContactShadows(tires: { x: number; z: number }[]): THREE.Group {
+  const group = new THREE.Group();
+  const map = createContactShadowTexture();
+  const add = (width: number, length: number, opacity: number, x: number, y: number, z: number) => {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(width, length).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map, transparent: true, opacity, depthWrite: false }),
+    );
+    mesh.position.set(x, y, z);
+    group.add(mesh);
+  };
+  add(CONTACT_SHADOW_WIDTH, CONTACT_SHADOW_LENGTH, CONTACT_SHADOW_OPACITY, 0, CONTACT_SHADOW_HEIGHT, (NOSE_LENGTH - REAR_LENGTH) / 2);
+  for (const { x, z } of tires) {
+    add(TIRE_SHADOW_WIDTH, TIRE_SHADOW_LENGTH, TIRE_SHADOW_OPACITY, x, CONTACT_SHADOW_HEIGHT + 0.005, z);
+  }
+  return group;
 }
 
 function box(
@@ -238,8 +272,8 @@ function buildNumberDecal(x: number): THREE.Mesh {
 /** One wheel's axle group (spins on `.rotation.x`), with the wheel + rim meshes inside it. */
 function buildWheelAxle(wheelMaterial: THREE.Material, rimMaterial: THREE.Material): THREE.Group {
   const axle = new THREE.Group();
-  const wheelGeometry = new THREE.CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS, WHEEL_THICKNESS, 16);
-  const rimGeometry = new THREE.CylinderGeometry(RIM_RADIUS, RIM_RADIUS, WHEEL_THICKNESS + 0.02, 12);
+  const wheelGeometry = new THREE.CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS, WHEEL_THICKNESS, 32);
+  const rimGeometry = new THREE.CylinderGeometry(RIM_RADIUS, RIM_RADIUS, WHEEL_THICKNESS + 0.02, 24);
 
   const wheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
   wheel.rotation.z = Math.PI / 2; // cylinder axis (default Y) -> axle axis (X)
@@ -252,7 +286,8 @@ function buildWheelAxle(wheelMaterial: THREE.Material, rimMaterial: THREE.Materi
   return axle;
 }
 
-export function buildVehicleMesh(): VehicleMeshHandles {
+/** @param envMap prefiltered sky; set per material so tunnels can dim it for the car alone */
+export function buildVehicleMesh(envMap: THREE.Texture): VehicleMeshHandles {
   const group = new THREE.Group();
   // Every part except the wheels sits under the chassis roll pivot, so the
   // lateral-G lean moves only the body while the wheels stay planted
@@ -264,10 +299,13 @@ export function buildVehicleMesh(): VehicleMeshHandles {
   const chassis = new THREE.Group();
   chassis.position.y = -ROLL_CENTER_HEIGHT;
   chassisRollPivot.add(chassis);
-  const bodyMaterial = new THREE.MeshStandardMaterial({ color: BODY_COLOR });
-  const secondaryMaterial = new THREE.MeshStandardMaterial({ color: SECONDARY_COLOR });
-  const accentMaterial = new THREE.MeshStandardMaterial({ color: ACCENT_COLOR });
-  const wingMaterial = new THREE.MeshStandardMaterial({ color: WING_COLOR });
+  // Lacquered paint for the bodywork, satin carbon for wings and floor.
+  const paint = (color: number) =>
+    new THREE.MeshPhysicalMaterial({ color, roughness: 0.45, metalness: 0.0, clearcoat: 1.0, clearcoatRoughness: 0.06 });
+  const bodyMaterial = paint(BODY_COLOR);
+  const accentMaterial = paint(ACCENT_COLOR);
+  const secondaryMaterial = new THREE.MeshStandardMaterial({ color: SECONDARY_COLOR, roughness: 0.4 });
+  const wingMaterial = new THREE.MeshStandardMaterial({ color: WING_COLOR, roughness: 0.35 });
 
   // Nose (+Z, ahead of the driver -- kept narrow, see file header): a
   // tapered cylinder (design 6.8.1) instead of a flat-fronted box, laid
@@ -345,9 +383,10 @@ export function buildVehicleMesh(): VehicleMeshHandles {
       1,
       false,
       Math.PI / 4,
-    ),
+    ).toNonIndexed(), // with the recomputed normals below: crisp panel edges, not a smeared 4-sided cone
     bodyMaterial,
   );
+  rearCover.geometry.computeVertexNormals();
   rearCover.scale.z = (REAR_LENGTH / 2) / REAR_COVER_BOTTOM_RADIUS;
   rearCover.position.set(0, GROUND_CLEARANCE + REAR_FLOOR_HEIGHT + rearCoverHeight / 2, -REAR_LENGTH / 2);
   chassis.add(rearCover);
@@ -411,8 +450,8 @@ export function buildVehicleMesh(): VehicleMeshHandles {
   // (rotates on rotation.y) so the visible wheel turns with the steering
   // input. Axle position is set on the axle group itself so the steer
   // pivot's own origin can stay at the same point (rotating in place).
-  const wheelMaterial = new THREE.MeshStandardMaterial({ color: WHEEL_COLOR });
-  const rimMaterial = new THREE.MeshStandardMaterial({ color: RIM_COLOR });
+  const wheelMaterial = new THREE.MeshStandardMaterial({ color: WHEEL_COLOR, roughness: 0.85 });
+  const rimMaterial = new THREE.MeshStandardMaterial({ color: RIM_COLOR, roughness: 0.3, metalness: 0.9 });
   const xOffset = REAR_WIDTH / 2 + WHEEL_THICKNESS / 2;
   const zOffset = BODY_LENGTH / 2 - WHEEL_INSET_FROM_END;
 
@@ -436,8 +475,19 @@ export function buildVehicleMesh(): VehicleMeshHandles {
     frontAxles.push(axle);
   }
 
+  enableShadows(group);
+  const litMaterials = new Set<THREE.MeshStandardMaterial>();
+  group.traverse((object) => {
+    if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial) litMaterials.add(object.material);
+  });
+  for (const material of litMaterials) material.envMap = envMap;
+  group.add(buildContactShadows([-xOffset, xOffset].flatMap((x) => [{ x, z: zOffset }, { x, z: -zOffset }]))); // after enableShadows(): it neither casts nor receives
+
   return {
     group,
+    setSkyLight(intensity: number) {
+      for (const material of litMaterials) material.envMapIntensity = intensity;
+    },
     chassisRollPivot,
     frontSteerPivots: [frontSteerPivots[0], frontSteerPivots[1]],
     wheelAxles: [frontAxles[0], frontAxles[1], rearAxles[0], rearAxles[1]],
