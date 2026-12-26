@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import { bumps, createDataTexture, normalized, tileableNoise } from "./textures";
 
-function canvas2d(width: number, height: number): CanvasRenderingContext2D {
+export function canvas2d(width: number, height: number): CanvasRenderingContext2D {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -17,7 +17,7 @@ function canvas2d(width: number, height: number): CanvasRenderingContext2D {
   return ctx;
 }
 
-function colorTexture(ctx: CanvasRenderingContext2D, repeat = false): THREE.CanvasTexture {
+export function colorTexture(ctx: CanvasRenderingContext2D, repeat = false): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(ctx.canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
@@ -25,8 +25,8 @@ function colorTexture(ctx: CanvasRenderingContext2D, repeat = false): THREE.Canv
   return texture;
 }
 
-const between = (lo: number, hi: number): number => lo + Math.random() * (hi - lo);
-const pick = <T>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)];
+export const between = (lo: number, hi: number): number => lo + Math.random() * (hi - lo);
+export const pick = <T>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)];
 
 /** For render/groundSurface.ts: R = blades, G = broad patches, B = medium noise. */
 export function createGrassTextures(): { map: THREE.DataTexture; normalMap: THREE.DataTexture } {
@@ -330,10 +330,10 @@ function cutoutTexture(ctx: CanvasRenderingContext2D, edge: string | ((x: number
   return texture;
 }
 
-const LEAF_CELLS = ["broad", "young", "conifer", "blossom", "grass", "bark"] as const;
+const LEAF_CELLS = ["broad", "young", "conifer", "blossom", "grass", "bark", "palm", "needles", "flowers"] as const;
 export type LeafCell = (typeof LEAF_CELLS)[number];
 const LEAF_COLUMNS = 3;
-const LEAF_ROWS = 2;
+const LEAF_ROWS = 3;
 
 /** Texture rectangle (u0, v0, u1, v1) of one kind of foliage. */
 export function leafUv(cell: LeafCell): [number, number, number, number] {
@@ -348,12 +348,13 @@ export function leafUv(cell: LeafCell): [number, number, number, number] {
   ];
 }
 
-/** Sprays of leaves, conifer twigs, blossom, a tuft of long grass, and bark. */
+/** Sprays of leaves, conifer twigs, blossom, long grass, bark, a palm frond, pine needles and a flowering bush. */
 export function createLeafTexture(): THREE.DataTexture {
   const cell = 340;
   const ctx = canvas2d(cell * LEAF_COLUMNS, cell * LEAF_ROWS);
   const average: Record<LeafCell, string> = {
     broad: "#42592a", young: "#6d8a36", conifer: "#33492a", blossom: "#eac3cf", grass: "#5f7434", bark: "#6a5a49",
+    palm: "#4f6632", needles: "#3a5230", flowers: "#4a5f33",
   };
   const shades: Record<LeafCell, string[]> = {
     broad: ["#33481f", "#3f5828", "#4c6730", "#5a753a", "#2b3d1b"],
@@ -362,6 +363,9 @@ export function createLeafTexture(): THREE.DataTexture {
     blossom: ["#f3d3dc", "#eebfcd", "#f8e4ea", "#e3a9bb", "#f5dbe3"],
     grass: ["#56702a", "#6b8236", "#8d9250", "#47602a"],
     bark: [],
+    palm: ["#4a6230", "#5b743a", "#6b8544", "#3d5328"],
+    needles: ["#2c4224", "#38512c", "#456236", "#547240"],
+    flowers: ["#38502a", "#456032", "#52703a"],
   };
   const inCell = (name: LeafCell, draw: () => void): void => {
     const index = LEAF_CELLS.indexOf(name);
@@ -411,6 +415,55 @@ export function createLeafTexture(): THREE.DataTexture {
       const x = 6 + t * (cell - 26);
       const y = mid + between(-1, 1) * spread * cell * (0.7 + 0.3 * Math.sin(t * 26));
       leaf(x, y, between(16, 30), 4.5, (y > mid ? 0.7 : -0.7) + between(-0.4, 0.4), pick(shades.conifer));
+    }
+  });
+  inCell("palm", () => {
+    // One frond, stem from left to right, leaflets sweeping toward the tip.
+    ctx.strokeStyle = "#7a7a45";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(0, mid);
+    ctx.lineTo(cell * 0.97, mid);
+    ctx.stroke();
+    for (let i = 0; i < 74; i++) {
+      const t = (i + 0.5) / 74;
+      const reach = mid * 0.96 * Math.min(1, 0.35 + 2.4 * t) * Math.sqrt(1 - t * 0.93);
+      for (const way of [-1, 1]) {
+        const x = 8 + t * (cell - 24);
+        ctx.strokeStyle = pick(shades.palm);
+        ctx.lineWidth = between(4, 6.5);
+        ctx.beginPath();
+        ctx.moveTo(x, mid);
+        ctx.quadraticCurveTo(x + reach * 0.25, mid + way * reach * 0.6, x + reach * 0.62, mid + way * reach * between(0.85, 1));
+        ctx.stroke();
+      }
+    }
+  });
+  inCell("needles", () => {
+    // Dense tufts of long needles.
+    for (let i = 0; i < 70; i++) {
+      const angle = between(0, Math.PI * 2);
+      const radius = Math.sqrt(Math.random()) * mid * 0.74;
+      const [x, y] = [mid + Math.cos(angle) * radius, mid + Math.sin(angle) * radius];
+      for (let k = 0; k < 26; k++) {
+        const a = between(0, Math.PI * 2);
+        const length = between(18, 38);
+        ctx.strokeStyle = pick(shades.needles);
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + Math.cos(a) * length, y + Math.sin(a) * length);
+        ctx.stroke();
+      }
+    }
+  });
+  inCell("flowers", () => {
+    for (let i = 0; i < 620; i++) {
+      const angle = between(0, Math.PI * 2);
+      const radius = Math.sqrt(Math.random()) * mid * (0.8 + 0.14 * Math.sin(angle * 6));
+      const [x, y] = [mid + Math.cos(angle) * radius, mid + Math.sin(angle) * radius];
+      if (i % 5 < 3) leaf(x, y, between(16, 26), between(6, 9), between(0, Math.PI), pick(shades.flowers));
+      else leaf(x, y, between(9, 15), between(8, 13), between(0, Math.PI), pick(["#d5418c", "#e266a4", "#c22f7b", "#ee93bf"]));
     }
   });
   inCell("grass", () => {

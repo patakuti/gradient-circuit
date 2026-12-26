@@ -9,8 +9,9 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { CURB_BAND } from "../sim/surface";
-import type { Track, TrackSample } from "../sim/track";
+import type { TrackSample } from "../sim/track";
 import type { Vec3 } from "../sim/vec";
+import type { TrackLine } from "./placement";
 import { buildStrip } from "./scenery";
 import { createCurbTexture } from "./textures";
 
@@ -34,7 +35,7 @@ export function createCurbMaterial(): THREE.MeshStandardMaterial {
 }
 
 export function buildCurbGeometry(
-  track: Track,
+  track: TrackLine,
   side: "left" | "right",
   range?: { sStart: number; sEnd: number },
 ): THREE.BufferGeometry {

@@ -9,12 +9,11 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { GrandstandSpec } from "../course/facilities";
-import type { Track } from "../sim/track";
 import { CROWD_ROWS, CROWD_TILE_M, createCrowdTexture } from "./circuitTextures";
-import { besideTrack, frameAt, PartList, rangeLength } from "./placement";
+import { besideTrack, frameAt, PartList, rangeLength, type Roadside } from "./placement";
 import { createRng } from "./scenery";
 
-const SETBACK_M = 5; // from the barrier line to the front of the stand
+const SETBACK_M = 5; // from the barrier line to the front of the stand, unless the stand says otherwise
 const BLOCK_M = 18;
 const AISLE_M = 1.2;
 const ROW_DEPTH_M = 0.82;
@@ -30,26 +29,27 @@ const ROOF = 0xe6e8e9;
 
 /** How much level ground a stand needs, from the barrier line. */
 export function grandstandDepth(spec: GrandstandSpec): number {
-  return SETBACK_M + spec.rows * ROW_DEPTH_M + 5;
+  return (spec.setback ?? SETBACK_M) + spec.rows * ROW_DEPTH_M + 5;
 }
 
-export function buildGrandstands(track: Track, specs: GrandstandSpec[]): THREE.Group {
+export function buildGrandstands(track: Roadside, specs: GrandstandSpec[]): THREE.Group {
   const group = new THREE.Group();
   group.name = "grandstands";
   const rng = createRng(29);
   const parts = new PartList();
   const crowd: THREE.BufferGeometry[] = [];
   for (const spec of specs) {
+    const setback = spec.setback ?? SETBACK_M;
     // Around a bend the stand's front is longer than the road beside it, so
     // blocks are spaced by distance along the front.
     const front: number[] = [0];
     const steps = Math.ceil(rangeLength(track, spec));
-    const at = (i: number): THREE.Vector3 => besideTrack(track.sampleAt(spec.sStart + i), spec.side, SETBACK_M, 0);
+    const at = (i: number): THREE.Vector3 => besideTrack(track, track.sampleAt(spec.sStart + i), spec.side, setback, 0);
     for (let i = 1; i <= steps; i++) front.push(front[i - 1] + at(i).distanceTo(at(i - 1)));
     const pitch = front[steps] / Math.max(1, Math.round(front[steps] / BLOCK_M));
     for (let middle = pitch / 2; middle < front[steps]; middle += pitch) {
       const s = spec.sStart + front.findIndex((d) => d >= middle);
-      buildBlock(frameAt(track, s, spec.side, SETBACK_M), pitch, spec, parts, crowd, rng);
+      buildBlock(frameAt(track, s, spec.side, setback), pitch, spec, parts, crowd, rng);
     }
   }
   group.add(parts.build("standStructure", { roughness: 0.85 }));

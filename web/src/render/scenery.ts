@@ -1,13 +1,14 @@
 /**
  * Course-external scenery: dispatches to the course-specific builder
- * (design 6.12) and hosts the shared helpers both of them (and
- * render/barrier.ts) use to lay geometry along the track.
+ * (design 6.12) and hosts the shared helpers both of them use to lay
+ * geometry along the track.
  */
 
 import * as THREE from "three";
 import type { Track, TrackSample } from "../sim/track";
 import type { Vec3 } from "../sim/vec";
 import type { CourseOption } from "../course/catalog";
+import { Roadside, type TrackLine } from "./placement";
 import { buildCityScenery } from "./cityScenery";
 import { buildCircuitScenery } from "./circuitScenery";
 
@@ -17,13 +18,13 @@ import { buildCircuitScenery } from "./circuitScenery";
  * track sample (e.g. road edge vs. road edge + height for a wall, or two
  * lateral offsets at the same height for a flat strip like a curb or water
  * plane). Omitting `range` closes the strip into a full loop (e.g.
- * barrier.ts, circuitScenery.ts); passing `{ sStart, sEnd }` builds an open
- * segment covering only that part of the course (e.g. Monaco's tunnel/
- * harbor). `vTile` sets the texture-`v` repeat period along the strip's
+ * a curb); passing `{ sStart, sEnd }` builds an open
+ * segment covering only that part of the course (e.g. one
+ * corner's curb). `vTile` sets the texture-`v` repeat period along the strip's
  * length, matching render/textures.ts's `v = s / 10` convention.
  */
 export function buildStrip(
-  track: Track,
+  track: TrackLine,
   bottomAt: (sample: TrackSample) => Vec3,
   topAt: (sample: TrackSample) => Vec3,
   range?: { sStart: number; sEnd: number },
@@ -127,6 +128,13 @@ export function markGround<T extends THREE.Object3D>(object: T): T {
 }
 
 /**
+ * Order for opaque things that are mostly hidden behind others: drawn after
+ * those, their hidden pixels cost nothing. three.js can't work this out
+ * itself, since scenery meshes are all positioned at the origin.
+ */
+export const DRAW_LATER = { distantBuildings: 1, land: 2, sea: 3 } as const;
+
+/**
  * Thins out trees and grass (design 6.7.5): draws only this fraction of every
  * mesh that says how much there is in `userData.fullCount` (instances, or
  * vertices in groups of 12).
@@ -144,15 +152,12 @@ export function buildScenery(
   renderer: THREE.WebGLRenderer,
   track: Track,
   course: CourseOption,
-  groundY: number,
 ): THREE.Group {
   const group = new THREE.Group();
   group.name = "scenery";
-  if (course.kind === "street") {
-    group.add(buildCityScenery(track, course.features ?? [], groundY));
-  } else {
-    group.add(buildCircuitScenery(renderer, track, course));
-  }
+  const roadside = new Roadside(track, course.kind, course.features);
+  const build = course.kind === "street" ? buildCityScenery : buildCircuitScenery;
+  group.add(build(renderer, roadside, course));
   enableShadows(group);
   return group;
 }

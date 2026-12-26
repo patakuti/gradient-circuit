@@ -1,9 +1,9 @@
 /**
- * Where a permanent circuit's trackside facilities stand (plain data).
+ * What stands beside each course, and where (plain data).
  *
- * Design ref: 02_design.md section 6.7.5. Inspired by the real Suzuka, not a
- * reconstruction. Corner ranges were read off the curvature in
- * web/public/course/suzuka.json. Ranges with `sStart > sEnd` wrap past the
+ * Design ref: 02_design.md sections 6.7.5 (Suzuka) / 6.7.6 (Monaco). Inspired
+ * by the real places, not a reconstruction. Corner ranges were read off the
+ * curvature in web/public/course/*.json. Ranges with `sStart > sEnd` wrap past the
  * start line.
  */
 
@@ -18,6 +18,8 @@ export interface SideRange {
 export interface GrandstandSpec extends SideRange {
   rows: number;
   roof: boolean;
+  /** [m] from the barrier line to the front of the stand. */
+  setback?: number;
 }
 
 export interface CircuitFacilities {
@@ -88,4 +90,75 @@ export const SUZUKA_FACILITIES: CircuitFacilities = {
     { sStart: 5060, sEnd: 5200, side: "left" },
   ],
   ferrisWheel: { s: 5600, side: "left", distance: 125 },
+};
+
+export interface StreetFacilities {
+  /** The left side faces the sea here. */
+  coast: { sStart: number; sEnd: number; seaLevel: number };
+  /** Part of the coast lined with moored yachts. */
+  moorings: { sStart: number; sEnd: number };
+  /** No buildings: the view stays open, over a promenade. */
+  openSides: SideRange[];
+  grandstands: GrandstandSpec[];
+  /** Plastic energy-absorbing barriers: the outside of the corners. */
+  softBarriers: SideRange[];
+  signboards: SideRange[];
+  casino: SideRange;
+  pool: SideRange;
+  chapel: { s: number; side: Side };
+  /** The rocky headland across the harbor, with the old town on top (world x/z). */
+  headland: { x: number; z: number; halfLength: number; halfDepth: number; top: number };
+}
+
+export const MONACO_FACILITIES: StreetFacilities = {
+  // From Portier, past the tunnel and around the harbor, to La Rascasse. The
+  // harbor road's lowest point is 47.6 m.
+  coast: { sStart: 1385, sEnd: 2885, seaLevel: 45.9 },
+  moorings: { sStart: 2090, sEnd: 2850 },
+  openSides: [
+    // No buildings on the right from Anthony Noghes to Massenet (design
+    // 6.12.3, P30, direct user request).
+    { sStart: 2922, sEnd: 486, side: "right" },
+    { sStart: 1126, sEnd: 1184, side: "left" }, // down to the hairpin, overlooking its exit
+    { sStart: 1276, sEnd: 1350, side: "left" }, // Mirabeau Bas to Portier, toward the sea
+    { sStart: 2085, sEnd: 2300, side: "right" }, // below the Beau Rivage climb, whose view is to stay open
+    { sStart: 2300, sEnd: 2922, side: "right" }, // between the harbor and the start straight
+  ],
+  grandstands: [
+    { sStart: 75, sEnd: 150, side: "left", rows: 9, roof: false, setback: 2.6 }, // before Sainte Devote
+    { sStart: 2350, sEnd: 2445, side: "right", rows: 11, roof: false, setback: 2.6 }, // after Tabac
+    { sStart: 2695, sEnd: 2790, side: "right", rows: 10, roof: false, setback: 2.6 }, // after the swimming pool
+  ],
+  softBarriers: [
+    { sStart: 180, sEnd: 262, side: "left" }, // Sainte Devote
+    { sStart: 845, sEnd: 895, side: "left" }, // Casino
+    { sStart: 1080, sEnd: 1126, side: "left" }, // Mirabeau Haute
+    { sStart: 1204, sEnd: 1248, side: "right" }, // hairpin
+    { sStart: 1364, sEnd: 1410, side: "left" }, // Portier
+    { sStart: 2026, sEnd: 2058, side: "right" }, // chicane
+    { sStart: 2058, sEnd: 2095, side: "left" },
+    { sStart: 2295, sEnd: 2335, side: "right" }, // Tabac
+    { sStart: 2466, sEnd: 2492, side: "right" }, // swimming pool
+    { sStart: 2494, sEnd: 2520, side: "left" },
+    { sStart: 2638, sEnd: 2656, side: "left" },
+    { sStart: 2658, sEnd: 2690, side: "right" },
+    { sStart: 2836, sEnd: 2885, side: "left" }, // La Rascasse
+    { sStart: 2932, sEnd: 2965, side: "left" }, // Anthony Noghes
+  ],
+  signboards: [
+    { sStart: 3040, sEnd: 60, side: "left" },
+    { sStart: 3060, sEnd: 130, side: "right" },
+    { sStart: 270, sEnd: 420, side: "left" },
+    { sStart: 660, sEnd: 760, side: "left" },
+    { sStart: 930, sEnd: 1040, side: "right" },
+    { sStart: 1800, sEnd: 1960, side: "right" },
+    { sStart: 2120, sEnd: 2280, side: "right" },
+    { sStart: 2350, sEnd: 2450, side: "left" },
+    { sStart: 2540, sEnd: 2630, side: "right" },
+    { sStart: 2700, sEnd: 2800, side: "left" },
+  ],
+  casino: { sStart: 735, sEnd: 800, side: "right" },
+  pool: { sStart: 2530, sEnd: 2625, side: "right" },
+  chapel: { s: 285, side: "left" },
+  headland: { x: -560, z: 1125, halfLength: 270, halfDepth: 88, top: 104 },
 };

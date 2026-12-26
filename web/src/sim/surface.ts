@@ -4,7 +4,7 @@
  * boundary that follow from it (design 6.13). Three.js-independent, like
  * sim/vehicle.ts and sim/track.ts.
  *
- * render/barrier.ts and render/circuitScenery.ts read `barrierOffsetAt()`/
+ * render/placement.ts and render/circuitScenery.ts read `barrierOffsetAt()`/
  * `bandWidth()` from here too, so the visible edge (curb/grass/wall) and
  * the physical one stepVehicle() stops the car at can never drift apart
  * (design 6.13.3, acceptance criterion #19).
@@ -112,8 +112,8 @@ export interface SurfaceQuery extends SurfaceState {
 
 /**
  * The offset from centerline, on `side`, where the wall sits: the paved
- * half-width plus every band's width. render/barrier.ts draws its ribbon
- * at exactly this value. `curbFeatures` (design 6.13.5, P27, default []):
+ * half-width plus every band's width. Every visible barrier's
+ * face stands at exactly this value. `curbFeatures` (design 6.13.5, P27, default []):
  * course/catalog.ts's `curb`-type CourseFeatures, so the wall steps outward
  * by the curb's width within a curb zone -- see bandsAt() above.
  */

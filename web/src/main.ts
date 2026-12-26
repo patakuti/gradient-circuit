@@ -13,9 +13,6 @@ import * as THREE from "three";
 import { loadCourse } from "./course/loader";
 import { Track } from "./sim/track";
 import { buildTrackMesh } from "./render/trackMesh";
-import { buildBarriers } from "./render/barrier";
-import { buildEmbankment } from "./render/embankment";
-import { buildTerrain } from "./render/terrain";
 import { Environment } from "./render/environment";
 import { RenderPipeline } from "./render/pipeline";
 import { QUALITY_PRESETS, qualityPreset, type QualityPreset } from "./render/quality";
@@ -321,17 +318,7 @@ async function main() {
   const tireTrails = new TireTrails(track);
   const tireSmoke = new TireSmoke();
   scene.add(tireTrails.mesh, tireSmoke.mesh);
-  if (courseOption.kind === "street") {
-    scene.add(buildBarriers(track, features));
-    // design 6.7.1 (P28): closes the gap between the edge of the street and
-    // the ground below on Monaco's hillsides.
-    scene.add(buildEmbankment(track, features, environment.groundY));
-    // design 6.7.2 (P29): backs places that are close in world space but far
-    // apart along s, which the embankment above can't reach.
-    scene.add(buildTerrain(track, environment.groundY, features));
-  }
-  // A permanent circuit brings its own land and barriers (design 6.7.5).
-  const scenery = buildScenery(renderer, track, courseOption, environment.groundY);
+  const scenery = buildScenery(renderer, track, courseOption);
   scene.add(scenery);
   const vehicleMesh = buildVehicleMesh(environment.envMap);
   scene.add(vehicleMesh.group);
