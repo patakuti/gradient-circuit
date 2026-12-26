@@ -20,7 +20,7 @@ import { Environment } from "./render/environment";
 import { RenderPipeline } from "./render/pipeline";
 import { QUALITY_PRESETS, qualityPreset, type QualityPreset } from "./render/quality";
 import { tunnelDepthAt, tunnelLightAt } from "./render/tunnelShade";
-import { buildVehicleMesh, WHEEL_RADIUS } from "./render/vehicleMesh";
+import { buildVehicleMesh, VEHICLE_BOUNDS, WHEEL_RADIUS } from "./render/vehicleMesh";
 import { buildScenery } from "./render/scenery";
 import { maxSteerAngleAt, resetVehicle, stepVehicle, type VehicleInput, type VehicleState } from "./sim/vehicle";
 import { DEFAULT_VEHICLE_PARAMS, DEFAULT_SHIFT_PARAMS } from "./sim/vehicleParams";
@@ -48,6 +48,7 @@ import { normalize, cross, rotateAroundAxis } from "./sim/vec";
 import { CameraManager } from "./camera/manager";
 import { ChaseRig } from "./camera/chaseRig";
 import { CockpitRig } from "./camera/cockpitRig";
+import { BASE_FOV_DEG, MAX_FOV_DEG, SpeedEffects } from "./camera/speedEffects";
 import type { VehiclePose } from "./camera/types";
 import { EngineAudio } from "./audio/engine";
 import { selectVibration, Vibrator } from "./haptics/vibration";
@@ -62,6 +63,7 @@ import {
 import { COURSE_CATALOG, DEFAULT_COURSE_ID } from "./course/catalog";
 
 const FIXED_DT = 1 / 120; // design 6.4: physics runs at a fixed timestep
+const APPLIED_INPUT_SMOOTHING = 1 - Math.exp(-FIXED_DT / 0.12); // per physics step, 0.12 s time constant
 const MAX_FRAME_DT = 0.1; // clamp huge dt after e.g. a backgrounded tab
 
 // Driver-steer-input shaping (design 6.3.7 follow-up, extended to "assist"
@@ -203,6 +205,11 @@ function saveMuted(muted: boolean): void {
   saveSetting(MUTED_STORAGE_KEY, muted ? "1" : "0");
 }
 
+const SPEED_EFFECTS_STORAGE_KEY = "gradient-circuit:speedEffects";
+function loadSpeedEffects(): boolean {
+  return loadSetting(SPEED_EFFECTS_STORAGE_KEY, "1") === "1";
+}
+
 const VIBRATION_STORAGE_KEY = "gradient-circuit:vibration";
 function loadVibrationEnabled(): boolean {
   return loadSetting(VIBRATION_STORAGE_KEY, "1") === "1";
@@ -241,7 +248,7 @@ function createScene(): { scene: THREE.Scene; camera: THREE.PerspectiveCamera; r
   const scene = new THREE.Scene();
 
   const camera = new THREE.PerspectiveCamera(
-    70,
+    BASE_FOV_DEG,
     window.innerWidth / window.innerHeight,
     0.1,
     5000,
@@ -303,8 +310,7 @@ async function main() {
   const track = Track.from(course);
   const courseOption = COURSE_CATALOG.find((option) => option.id === COURSE_ID) ?? COURSE_CATALOG[0];
   const features = courseOption.features ?? [];
-  const pipeline = new RenderPipeline(renderer, scene, camera);
-  const environment = new Environment(renderer, scene, camera, track, courseOption.atmosphere);
+  const environment = new Environment(renderer, scene, camera, track, courseOption.atmosphere, MAX_FOV_DEG);
   scene.add(buildTrackMesh(track, features));
   // design 6.13.3/6.7 (P13 follow-up): the barrier is now drawn for every
   // course kind, at sim/surface.ts's barrierOffsetAt() -- for a permanent
@@ -342,6 +348,17 @@ async function main() {
   const vehicleMesh = buildVehicleMesh(environment.envMap);
   scene.add(vehicleMesh.group);
 
+  const pipeline = new RenderPipeline(renderer, scene, camera, {
+    object: vehicleMesh.group,
+    localBounds: VEHICLE_BOUNDS,
+  });
+  const speedEffects = new SpeedEffects();
+  function applySpeedEffects(enabled: boolean): void {
+    speedEffects.enabled = enabled;
+    pipeline.setMotionBlurEnabled(enabled);
+  }
+  applySpeedEffects(loadSpeedEffects());
+
   function applyQuality(preset: QualityPreset): void {
     pipeline.setQuality(preset);
     environment.setQuality(preset);
@@ -351,7 +368,7 @@ async function main() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     pipeline.resize();
-    environment.onProjectionChange();
+    environment.resize();
   });
 
   let vehicle: VehicleState = { s: DEBUG_START_S, speed: 0, lap: 0, lateralOffset: 0, yaw: 0, steer: 0 };
@@ -507,6 +524,11 @@ async function main() {
       saveSetting(QUALITY_STORAGE_KEY, id);
       applyQuality(preset);
     },
+    loadSpeedEffects(),
+    (enabled) => {
+      saveSetting(SPEED_EFFECTS_STORAGE_KEY, enabled ? "1" : "0");
+      applySpeedEffects(enabled);
+    },
     loadMuted(),
     (muted) => {
       engineAudio.setMuted(muted);
@@ -553,6 +575,12 @@ async function main() {
   // frame, not an OR across every step that ran, to avoid flicker when
   // multiple steps land in one frame.
   let lastGripExceeded = false;
+  // What actually reached the car, driving assist included (design 6.11.1) --
+  // the raw keys would keep the engine at full throttle through auto's braking.
+  // Smoothed: auto holds its target speed by switching the throttle fully on
+  // and off many times a second, which should read as part throttle.
+  let appliedThrottle = 0;
+  let appliedBrake = 0;
   let lastLateralAccel = 0;
   // [rad] smoothed display-only rolls (design 6.8.2): chassis-only lean from
   // lateral G, and whole-car tilt from riding a curb.
@@ -646,6 +674,8 @@ async function main() {
         track.length,
       );
       vehicle = result.state;
+      appliedThrottle += (input.throttle - appliedThrottle) * APPLIED_INPUT_SMOOTHING;
+      appliedBrake += (input.brake - appliedBrake) * APPLIED_INPUT_SMOOTHING;
       lastGripExceeded = result.gripExceeded;
       lastLateralAccel = result.lateralAccel;
       lastSurfaceKind = surface.kind;
@@ -662,7 +692,15 @@ async function main() {
     }
 
     const pose = poseFor(track, vehicle);
+    const tunnelDepth = tunnelDepthAt(vehicle.s, features);
     cameraManager.update(camera, pose, frameDt);
+    const onCurb = lastLeftKind === "curb" || lastRightKind === "curb";
+    const onGrass = lastLeftKind === "grass" || lastRightKind === "grass";
+    speedEffects.apply(
+      camera,
+      { speed: vehicle.speed, onCurb, onGrass, wallContact: lastWallContact },
+      paused ? 0 : frameDt,
+    );
     controls.setActiveCamera(cameraManager.current.id);
 
     // design 6.8: same position/orientation technique as the camera rigs
@@ -712,18 +750,20 @@ async function main() {
       engineAudio.update({
         speed: vehicle.speed,
         rpm: shift.rpm,
-        idleRpm: DEFAULT_SHIFT_PARAMS.idleRpm,
         redlineRpm: DEFAULT_SHIFT_PARAMS.redlineRpm,
-        throttle: throttle.read(),
-        brake: brake.read(),
+        gear: shift.gear,
+        throttle: appliedThrottle,
+        brake: appliedBrake,
+        cockpit: cameraManager.current.id === "cockpit",
+        tunnelDepth,
         gripExceeded: lastGripExceeded,
-        onCurb: lastLeftKind === "curb" || lastRightKind === "curb",
-        onGrass: lastLeftKind === "grass" || lastRightKind === "grass",
+        onCurb,
+        onGrass,
         wallContact: lastWallContact,
       });
       gauges.update(
         vehicle.speed * 3.6, shift.rpm, shift.gear,
-        DEFAULT_SHIFT_PARAMS.idleRpm, DEFAULT_SHIFT_PARAMS.redlineRpm,
+        DEFAULT_SHIFT_PARAMS.redlineRpm,
       );
       // design 6.15.8/P24: same last-physics-step state the sounds use.
       vibrator.update(
@@ -731,8 +771,8 @@ async function main() {
           speed: vehicle.speed,
           brake: brake.read(),
           gripExceeded: lastGripExceeded,
-          onCurb: lastLeftKind === "curb" || lastRightKind === "curb",
-          onGrass: lastLeftKind === "grass" || lastRightKind === "grass",
+          onCurb,
+          onGrass,
           wallContact: lastWallContact,
         }),
         now,
@@ -744,8 +784,8 @@ async function main() {
       {
         speedKmh: vehicle.speed * 3.6,
         gear: shift.gear,
-        throttlePercent: throttle.read() * 100,
-        brakePercent: brake.read() * 100,
+        throttlePercent: appliedThrottle * 100,
+        brakePercent: appliedBrake * 100,
         steerPercent: vehicle.steer * 100,
         elevationM: pose.position.y,
         gradePercent: Math.sin(sample.grade) * 100,
@@ -793,9 +833,8 @@ async function main() {
     );
 
     vehicleMesh.setSkyLight(tunnelLightAt(vehicle.s, features));
-    const tunnelDepth = tunnelDepthAt(vehicle.s, features);
     environment.update(tunnelDepth);
-    pipeline.render(tunnelDepth, frameDt);
+    pipeline.render(tunnelDepth, paused ? 0 : frameDt);
   }
   animate();
 }

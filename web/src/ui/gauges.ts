@@ -18,6 +18,7 @@ const CANVAS_SIZE_MINIMAL = 130; // requirement 4.9.2: touch-primary HUD stays c
 const SWEEP_DEG = 240;
 const SWEEP_START_DEG = 90 + (360 - SWEEP_DEG) / 2; // canvas angle, 0 = +x axis, clockwise
 
+const TACHO_MIN_RPM = 4000; // below the ~5000 rpm shown at a standstill (design 6.16)
 const SPEEDO_MAX_KMH = 360; // headroom above any speed this car's vehicleParams.ts allows
 
 function clamp01(t: number): number {
@@ -128,14 +129,14 @@ export class Gauges {
   /** Caller skips this while paused (design 6.15.6/P14), same as
    * `engineAudio.update()` -- freezes the last frame rather than ticking
    * with whatever the driver's held input happens to read while paused. */
-  update(speedKmh: number, rpm: number, gear: number, idleRpm: number, redlineRpm: number): void {
+  update(speedKmh: number, rpm: number, gear: number, redlineRpm: number): void {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.size * 2, this.size);
 
     const r = this.size * 0.46;
     const cy = this.size * 0.56;
-    const rpmRange = Math.max(1, redlineRpm - idleRpm);
-    const rpmFrac = clamp01((rpm - idleRpm) / rpmRange);
+    const rpmRange = Math.max(1, redlineRpm - TACHO_MIN_RPM);
+    const rpmFrac = clamp01((rpm - TACHO_MIN_RPM) / rpmRange);
     drawDial(ctx, this.size * 0.5, cy, r, rpmFrac, `GEAR ${gear}`, rpm.toFixed(0), 0.85);
     drawDial(ctx, this.size * 1.5, cy, r, speedKmh / SPEEDO_MAX_KMH, "km/h", speedKmh.toFixed(0), null);
   }

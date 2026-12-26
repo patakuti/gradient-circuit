@@ -68,7 +68,11 @@ Going off-track changes behavior depending on the surface. Monaco (a street circ
 
 Press `C` to switch between the chase camera (following from behind) and the cockpit camera (driver's-eye view). A procedurally generated car model (no external 3D assets) is shown in both views: a tapered nose, a halo above the cockpit, and a two-tone livery (not modeled after any real team). The front wheels turn visually with your steering input, and all four wheels appear to rotate based on your speed. Completing a lap logs to the browser's developer console.
 
+The engine sound is built from the uneven firing order of a 90° V6, pitched at the real firing frequency for the current RPM. It gets muffled with pops when you lift off, cuts briefly on upshifts, blips on downshifts, and echoes in Monaco's tunnel. Wind noise grows with speed. In Auto and Assist modes the sound follows the throttle and brake actually applied to the car, not just your keys.
+
 Engine, braking, and tire-scrub sounds (heard while pushing wide beyond the grip limit) play alongside curb/grass/barrier contact sounds — all procedurally generated with the Web Audio API, no external audio files. Due to browser autoplay restrictions, sound activates on your first key press. Mute it with the "mute" button at the bottom left. All sound stops while the app is in the background (switching apps, going home, screen off, or a hidden browser tab) and resumes when you come back; a muted game stays muted.
+
+As you go faster the view widens and the camera shakes slightly (more on curbs and grass), and on High graphics the scenery streaks past. Turn this off with the "speed effects" button if it makes you feel sick; the choice is remembered.
 
 Gear (1st–8th) and engine RPM are derived automatically from your speed (there's no manual shifting). The gear/speed mapping and the shift-up/down thresholds were measured from real telemetry (FastF1's `nGear`/`RPM` channels). Engine pitch tracks RPM and dips at the instant of each upshift. A tachometer and speedometer are shown at the bottom right (the current gear also appears in the text HUD).
 
@@ -80,7 +84,7 @@ Procedurally generated scenery (no external 3D assets) surrounds the track, styl
 
 The sky (gradient, sun, clouds), sunlight, shadows and reflections are also generated in code, with a light setup per course. Inside Monaco's tunnel it gets darker and the exposure adapts as you enter and leave. The "graphics" dropdown sets the quality and can be changed while driving; the choice is remembered:
 
-| Graphics | Shadows | Bloom |
+| Graphics | Shadows | Bloom and motion blur |
 |---|---|---|
 | Low (default on touch devices) | Contact shadow under the car only | No |
 | Medium | Sun shadows up to 120 m | No |
@@ -96,7 +100,7 @@ Opening the app in a browser on a touch-primary device (e.g. a smartphone) switc
 
 - **Steering**: tilt the device left/right
 - **Throttle/brake**: touch pedals at the bottom left (brake) and bottom right (throttle), or select "Tilt" in the settings panel's "throttle/brake" dropdown to use front/back tilt instead (tilt forward = throttle, tilt back = brake)
-- **Settings panel**: opened/closed with the "☰" button at the top right (driving pauses while it's open). It bundles drive mode switching (Manual/Assist 25/50/75%/Auto), tilt calibration, a reset button (equivalent to the `R` key), camera/course selection, graphics quality, mute, and vibration on/off
+- **Settings panel**: opened/closed with the "☰" button at the top right (driving pauses while it's open). It bundles drive mode switching (Manual/Assist 25/50/75%/Auto), tilt calibration, a reset button (equivalent to the `R` key), camera/course selection, graphics quality, speed effects on/off, mute, and vibration on/off
 - **Vibration**: the device vibrates (Web Vibration API, `web/src/haptics/vibration.ts`) when you ride a curb, drive on grass, hit the barrier, brake (not at low speed), or exceed the grip limit in a corner (the same moment the cornering-scrub sound starts). Only the strongest applies at a time (barrier > curb > grass > grip limit > brake), and each is a different pulse pattern since the vibration strength itself can't be controlled. It stops while the settings panel is open or the app is in the background. The pulse patterns are tuning constants, not yet confirmed on a real device.
 - **HUD**: the top-left display is reduced to just speed / lap / mode. More detail (throttle/brake/steer %, elevation, surface type, etc.) is available in the settings panel or the `?debug=1` debug overlay
 

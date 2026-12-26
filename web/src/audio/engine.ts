@@ -6,15 +6,11 @@
  * main.ts computes every value passed into update() (design 6.1).
  */
 
-export interface VehicleAudioState {
-  speed: number; // [m/s]
-  // sim/shiftModel.ts's updateGear() result (design 6.16/P17). idleRpm/
-  // redlineRpm are passed alongside as plain numbers (not a `ShiftParams`
-  // import) so this module keeps zero sim/ runtime dependency (design 6.1).
-  rpm: number;
-  idleRpm: number;
-  redlineRpm: number;
-  throttle: number; // [0, 1]
+import { EngineVoice, type EngineVoiceState } from "./engineVoice";
+
+export interface VehicleAudioState extends EngineVoiceState {
+  // `throttle` (EngineVoiceState) and `brake` are what is actually applied to
+  // the car, so the driving assist's own braking is audible too.
   brake: number; // [0, 1]
   // sim/vehicle.ts's stepVehicle() result (design 6.3.3/6.11): true while
   // understeering (the demanded turn exceeds grip). Replaces P8's
@@ -31,16 +27,8 @@ export interface VehicleAudioState {
 
 const NOISE_BUFFER_SECONDS = 2;
 const PARAM_SMOOTHING_S = 0.05; // avoids clicks from per-frame AudioParam updates
+const BRAKE_LEVEL = 0.06;
 const BRAKE_SOUND_MIN_SPEED = 3; // [m/s] (~11 km/h); brake sound fades to 0 below this
-
-// Engine pitch range (design 6.16/P17): the real RPM values from
-// `tools fit-shift` (design 4.10) are whatever this season's telemetry
-// happens to use, not a scale meant to be played back as literal Hz --
-// idleRpm/redlineRpm are normalized to [0, 1] and mapped onto this
-// audible range instead, feel-tuned like the rest of this module's
-// pitch/gain constants (not a measured value).
-const ENGINE_IDLE_HZ = 80;
-const ENGINE_REDLINE_HZ = 280;
 
 // Curb rumble (design 6.13/6.11, P13 follow-up): a periodic thump rather
 // than steady noise, since a real curb is a row of raised stripes, not a
@@ -85,15 +73,14 @@ function createNoiseLoop(ctx: AudioContext, buffer: AudioBuffer): AudioBufferSou
 }
 
 /**
- * Engine/brake/cornering-scrub sound. Nodes are created once in `start()`;
+ * All vehicle sound; the engine itself lives in engineVoice.ts. Nodes are created once in `start()`;
  * `update()` only rewrites existing `AudioParam`s (design 6.11) -- no
  * per-frame node creation/teardown.
  */
 export class EngineAudio {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
-  private engineOsc: OscillatorNode | null = null;
-  private engineGain: GainNode | null = null;
+  private engineVoice: EngineVoice | null = null;
   private brakeGain: GainNode | null = null;
   private cornerFilter: BiquadFilterNode | null = null;
   private cornerGain: GainNode | null = null;
@@ -120,24 +107,8 @@ export class EngineAudio {
     masterGain.connect(ctx.destination);
     this.masterGain = masterGain;
 
-    // Engine: sawtooth oscillator (pitch/volume track speed/throttle) through
-    // a lowpass filter to soften the raw waveform.
-    const engineOsc = ctx.createOscillator();
-    engineOsc.type = "sawtooth";
-    engineOsc.frequency.value = 80;
-    const engineFilter = ctx.createBiquadFilter();
-    engineFilter.type = "lowpass";
-    engineFilter.frequency.value = 800;
-    const engineGain = ctx.createGain();
-    engineGain.gain.value = 0;
-    engineOsc.connect(engineFilter);
-    engineFilter.connect(engineGain);
-    engineGain.connect(masterGain);
-    engineOsc.start();
-    this.engineOsc = engineOsc;
-    this.engineGain = engineGain;
-
     const noiseBuffer = createNoiseBuffer(ctx);
+    this.engineVoice = new EngineVoice(ctx, masterGain, noiseBuffer);
 
     // Brake: noise through a highpass filter (squeal-like), gain tied to brake input.
     const brakeSource = createNoiseLoop(ctx, noiseBuffer);
@@ -250,8 +221,7 @@ export class EngineAudio {
     const ctx = this.ctx;
     if (
       !ctx ||
-      !this.engineOsc ||
-      !this.engineGain ||
+      !this.engineVoice ||
       !this.brakeGain ||
       !this.cornerFilter ||
       !this.cornerGain ||
@@ -267,19 +237,12 @@ export class EngineAudio {
     if (ctx.state === "suspended") void ctx.resume();
 
     const now = ctx.currentTime;
-    // design 6.16/P17: pitch tracks RPM (not speed directly) so a gear
-    // change's RPM drop -- not just speed -- reads as a shift; no extra
-    // "shift shock" logic is needed since updateGear()'s rpm already dips.
-    const rpmRange = Math.max(1, state.redlineRpm - state.idleRpm);
-    const rpmFrac = Math.min(1, Math.max(0, (state.rpm - state.idleRpm) / rpmRange));
-    const engineHz = ENGINE_IDLE_HZ + rpmFrac * (ENGINE_REDLINE_HZ - ENGINE_IDLE_HZ);
-    this.engineOsc.frequency.setTargetAtTime(engineHz, now, PARAM_SMOOTHING_S);
-    this.engineGain.gain.setTargetAtTime(0.05 + state.throttle * 0.15, now, PARAM_SMOOTHING_S);
+    this.engineVoice.update(state);
     // Real brakes don't squeal when the car is barely moving -- fade the
     // sound out smoothly below BRAKE_SOUND_MIN_SPEED rather than gating it
     // on/off, so there's no click as speed crosses the threshold.
     const brakeSpeedFactor = Math.min(1, state.speed / BRAKE_SOUND_MIN_SPEED);
-    this.brakeGain.gain.setTargetAtTime(state.brake * 0.2 * brakeSpeedFactor, now, PARAM_SMOOTHING_S);
+    this.brakeGain.gain.setTargetAtTime(state.brake * BRAKE_LEVEL * brakeSpeedFactor, now, PARAM_SMOOTHING_S);
 
     const cornerSpeedFrac = Math.min(1, state.speed / CORNER_SPEED_REF);
     this.cornerFilter.frequency.setTargetAtTime(
