@@ -34,15 +34,14 @@ const PAVEMENT: Record<CourseKind, PavementStyle> = {
   circuit: { sectionM: 310, sectionContrast: 0.2, patchCellM: 120, patchProbability: 0.25, street: false },
 };
 
-const chunks = {
-  uvParsVertex: THREE.ShaderChunk.uv_pars_vertex,
-  uvVertex: THREE.ShaderChunk.uv_vertex,
-  mapParsFragment: THREE.ShaderChunk.map_pars_fragment,
-  mapFragment: THREE.ShaderChunk.map_fragment,
-  roughnessmapFragment: THREE.ShaderChunk.roughnessmap_fragment,
-};
-
 function installRoadShader(style: PavementStyle, trackLength: number): void {
+  const chunks = {
+    uvParsVertex: THREE.ShaderChunk.uv_pars_vertex,
+    uvVertex: THREE.ShaderChunk.uv_vertex,
+    mapParsFragment: THREE.ShaderChunk.map_pars_fragment,
+    mapFragment: THREE.ShaderChunk.map_fragment,
+    roughnessmapFragment: THREE.ShaderChunk.roughnessmap_fragment,
+  };
   const f = (value: number): string => value.toFixed(4);
 
   THREE.ShaderChunk.uv_pars_vertex = /* glsl */ `

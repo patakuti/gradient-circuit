@@ -9,7 +9,7 @@ import * as THREE from "three";
 const TEXTURE_SIZE = 512;
 
 /** Smooth noise in [0, 1] that repeats every `size` pixels; `cells` = coarsest features per tile. */
-function tileableNoise(size: number, cells: number, octaves: number): Float32Array {
+export function tileableNoise(size: number, cells: number, octaves: number): Float32Array {
   const out = new Float32Array(size * size);
   let total = 0;
   for (let octave = 0; octave < octaves; octave++) {
@@ -35,7 +35,7 @@ function tileableNoise(size: number, cells: number, octaves: number): Float32Arr
 }
 
 /** Stretches values to the full [0, 1] range. */
-function normalized(values: Float32Array): Float32Array {
+export function normalized(values: Float32Array): Float32Array {
   let lo = Infinity, hi = -Infinity;
   for (const v of values) {
     if (v < lo) lo = v;
@@ -44,8 +44,8 @@ function normalized(values: Float32Array): Float32Array {
   return values.map((v) => (v - lo) / (hi - lo));
 }
 
-function createDataTexture(data: Uint8Array, size: number): THREE.DataTexture {
-  const texture = new THREE.DataTexture(data, size, size);
+export function createDataTexture(data: Uint8Array, width: number, height = width): THREE.DataTexture {
+  const texture = new THREE.DataTexture(data, width, height);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.magFilter = THREE.LinearFilter;
@@ -74,8 +74,8 @@ export function createAsphaltTextures(): { detail: THREE.DataTexture; normal: TH
   return { detail: createDataTexture(data, TEXTURE_SIZE), normal: createDataTexture(bumps(stones), TEXTURE_SIZE) };
 }
 
-function bumps(height: Float32Array): Uint8Array {
-  const size = TEXTURE_SIZE;
+/** Tangent-space normals (as colors) of a tileable height map. */
+export function bumps(height: Float32Array, size = TEXTURE_SIZE): Uint8Array {
   const at = (x: number, y: number): number => height[((y + size) % size) * size + ((x + size) % size)];
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {

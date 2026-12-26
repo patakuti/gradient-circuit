@@ -111,11 +111,12 @@ export function createRng(seed: number): () => number {
 /**
  * Makes a subtree cast and receive shadows (design 6.7.3). Flat ground that
  * lies on the terrain has nothing to cast onto and would only shadow itself
- * in stripes: tag it with `markGround()` so it just receives.
+ * in stripes: tag it with `markGround()` so it just receives. Thin see-through
+ * things (wire mesh, distant trees) opt out with `userData.noShadow`.
  */
 export function enableShadows(root: THREE.Object3D): void {
   root.traverse((object) => {
-    object.castShadow = object.userData.ground !== true;
+    object.castShadow = object.userData.ground !== true && object.userData.noShadow !== true;
     object.receiveShadow = true;
   });
 }
@@ -125,13 +126,32 @@ export function markGround<T extends THREE.Object3D>(object: T): T {
   return object;
 }
 
-export function buildScenery(track: Track, course: CourseOption, groundY: number): THREE.Group {
+/**
+ * Thins out trees and grass (design 6.7.5): draws only this fraction of every
+ * mesh that says how much there is in `userData.fullCount` (instances, or
+ * vertices in groups of 12).
+ */
+export function setFoliageDensity(scenery: THREE.Object3D, fraction: number): void {
+  scenery.traverse((object) => {
+    const full = object.userData.fullCount as number | undefined;
+    if (full === undefined) return;
+    if (object instanceof THREE.InstancedMesh) object.count = Math.ceil(full * fraction);
+    else if (object instanceof THREE.Mesh) object.geometry.setDrawRange(0, Math.ceil((full * fraction) / 12) * 12);
+  });
+}
+
+export function buildScenery(
+  renderer: THREE.WebGLRenderer,
+  track: Track,
+  course: CourseOption,
+  groundY: number,
+): THREE.Group {
   const group = new THREE.Group();
   group.name = "scenery";
   if (course.kind === "street") {
     group.add(buildCityScenery(track, course.features ?? [], groundY));
   } else {
-    group.add(buildCircuitScenery(track));
+    group.add(buildCircuitScenery(renderer, track, course));
   }
   enableShadows(group);
   return group;

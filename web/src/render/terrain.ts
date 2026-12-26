@@ -1,5 +1,6 @@
 /**
- * Coarse terrain: a 2D heightfield covering the whole course, so that two
+ * Coarse terrain for street courses (permanent circuits:
+ * render/landscape.ts): a 2D heightfield covering the whole course, so that two
  * points close in world space but far apart along the track (Monaco's
  * hairpins fold back on themselves; the harbor straight faces the hillside
  * across the water) always have solid ground between them.
@@ -144,35 +145,16 @@ export interface TerrainSampler {
   heightAt(x: number, z: number): number;
 }
 
-/**
- * `fenceAnchors` (design 6.7.1/6.7.2, P30 eighth follow-up): extra points
- * fed into the same max-of-decayed-bumps heightfield as the track's own
- * centerline samples below, but at their *full* given height -- not
- * lowered by TERRAIN_SAFETY_MARGIN_M like every other point here. Passing
- * a circuit course's own barrier-line points (render/embankment.ts's
- * `computeCircuitFenceAnchors()`) makes the heightfield rise to meet the
- * barrier directly wherever they're supplied, so the terrain itself reads
- * as starting right at the fence with no gap and no separate ribbon mesh
- * needed to fake it -- direct user request ("フェンスの下から直接地形
- * メッシュが始めるようにしてほしい"): a same-colored ribbon standing in
- * front of the terrain (P30 sixth/seventh follow-up's approach) still drew
- * as a second surface, however well the color matched. Left out of the
- * zones embankment.ts detects as a crossover (Suzuka's figure-8): those
- * already get a flat "bridge deck" ribbon and must keep the terrain at its
- * normal, lower height there so the deck reads as passing over it.
- */
 export function createTerrainSampler(
   track: Track,
   groundY: number,
   features: CourseFeature[],
-  fenceAnchors: { x: number; y: number; z: number }[] = [],
 ): TerrainSampler {
   const points: { x: number; z: number; y: number }[] = [];
   for (let s = 0; s < track.length; s += TERRAIN_SAMPLE_STEP_M) {
     const p = track.sampleAt(s).position;
     points.push({ x: p.x, z: p.z, y: p.y - TERRAIN_SAFETY_MARGIN_M });
   }
-  for (const anchor of fenceAnchors) points.push({ x: anchor.x, z: anchor.z, y: anchor.y });
   const waterCeilings = waterCeilingPoints(track, features);
   const waterHalfWidth = HARBOR_WATER_WIDTH_M / 2 + TERRAIN_GRID_CELL_M; // +1 cell of slack so the clamp doesn't leave a hard edge right at the shoreline
   const radiusSq = TERRAIN_INFLUENCE_RADIUS_M * TERRAIN_INFLUENCE_RADIUS_M;
@@ -204,10 +186,9 @@ export function buildTerrain(
   track: Track,
   groundY: number,
   features: CourseFeature[],
-  fenceAnchors: { x: number; y: number; z: number }[] = [],
 ): THREE.Mesh {
   const bounds = trackBounds(track);
-  const sampler = createTerrainSampler(track, groundY, features, fenceAnchors);
+  const sampler = createTerrainSampler(track, groundY, features);
 
   const minX = bounds.minX - TERRAIN_INFLUENCE_RADIUS_M;
   const maxX = bounds.maxX + TERRAIN_INFLUENCE_RADIUS_M;
