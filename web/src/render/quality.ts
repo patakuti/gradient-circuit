@@ -18,12 +18,14 @@ export interface QualityPreset {
   /** Render through the HDR post-processing chain (bloom) instead of straight to the canvas. */
   postProcessing: boolean;
   maxPixelRatio: number;
+  /** Most puffs of tire smoke, dust and flying turf alive at once. */
+  smokePuffs: number;
 }
 
 export const QUALITY_PRESETS: QualityPreset[] = [
-  { id: "low", label: "Low", shadowCascades: 0, shadowMapSize: 0, shadowFar: 0, postProcessing: false, maxPixelRatio: 2 },
-  { id: "medium", label: "Medium", shadowCascades: 2, shadowMapSize: 1024, shadowFar: 120, postProcessing: false, maxPixelRatio: 2 },
-  { id: "high", label: "High", shadowCascades: 3, shadowMapSize: 2048, shadowFar: 260, postProcessing: true, maxPixelRatio: 2 },
+  { id: "low", label: "Low", shadowCascades: 0, shadowMapSize: 0, shadowFar: 0, postProcessing: false, maxPixelRatio: 2, smokePuffs: 112 },
+  { id: "medium", label: "Medium", shadowCascades: 2, shadowMapSize: 1024, shadowFar: 120, postProcessing: false, maxPixelRatio: 2, smokePuffs: 256 },
+  { id: "high", label: "High", shadowCascades: 3, shadowMapSize: 2048, shadowFar: 260, postProcessing: true, maxPixelRatio: 2, smokePuffs: 512 },
 ];
 
 export function qualityPreset(id: string | null): QualityPreset | undefined {

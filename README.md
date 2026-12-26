@@ -82,13 +82,15 @@ In Auto mode, the target speed is the lesser of the course's fastest clean lap's
 
 Procedurally generated scenery (no external 3D assets) surrounds the track, styled to match each course's character: Monaco has buildings, a tunnel section, a harbor section (water and yachts), and curb ribbons at the specific corners listed above; Suzuka has curbs (the full way around), grass, and trees. Monaco's buildings use a palette of pale tones (cream, ochre, terracotta, soft pink, etc.) evoking a Mediterranean streetscape, and Suzuka's trees mix broadleaf-style (rounded canopies) and conifer-style (cones). Monaco also keeps the course's right side free of buildings from Anthony Noghes (T18/19) through to Massenet (T3) — the start/finish straight, Sainte Devote, and the Beau Rivage climb.
 
+The road surface is computed per pixel: asphalt grain, paving joints, repairs (plus tar-filled cracks and manhole covers in Monaco), painted edge lines, and a start/finish line with grid slots (standard F1 spacing, not a copy of the real markings). A rubbered line follows the real racing line and is darkest where the reference lap brakes, corners and accelerates hardest; old tire marks lie in the braking zones and slow-corner exits. Braking, cornering or launching beyond the available grip makes your own tires smoke and leaves marks, and driving on grass kicks up dust and bits of turf. This is visual only and doesn't affect handling. Auto mode brakes within the grip limit, so to see a lock-up, brake hard down to low speed in Manual or Assist.
+
 The sky (gradient, sun, clouds), sunlight, shadows and reflections are also generated in code, with a light setup per course. Inside Monaco's tunnel it gets darker and the exposure adapts as you enter and leave. The "graphics" dropdown sets the quality and can be changed while driving; the choice is remembered:
 
-| Graphics | Shadows | Bloom and motion blur |
-|---|---|---|
-| Low (default on touch devices) | Contact shadow under the car only | No |
-| Medium | Sun shadows up to 120 m | No |
-| High (default on desktop) | Finer sun shadows up to 260 m | Yes |
+| Graphics | Shadows | Bloom and motion blur | Tire smoke |
+|---|---|---|---|
+| Low (default on touch devices) | Contact shadow under the car only | No | Sparse |
+| Medium | Sun shadows up to 120 m | No | Medium |
+| High (default on desktop) | Finer sun shadows up to 260 m | Yes | Dense |
 
 With `?debug=1`, adding `&s=<meters>` starts the drive at that distance along the course.
 

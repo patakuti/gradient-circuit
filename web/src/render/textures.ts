@@ -7,50 +7,86 @@
 import * as THREE from "three";
 
 const TEXTURE_SIZE = 512;
-const LINE_WIDTH_FRACTION = 0.035; // white line width as a fraction of road width
 
-/**
- * Asphalt texture with white edge lines. u (texture x) spans the road
- * width [0,1]; v (texture y) spans one longitudinal tile (design: 10 m
- * per tile, set via repeat on the returned texture's `.repeat`).
- */
-export function createAsphaltTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = TEXTURE_SIZE;
-  canvas.height = TEXTURE_SIZE;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("2D canvas context unavailable");
-
-  // Base asphalt: dark grey with subtle per-pixel noise for texture.
-  ctx.fillStyle = "#4a4a4b";
-  ctx.fillRect(0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
-
-  const imageData = ctx.getImageData(0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
-  const data = imageData.data;
-  for (let i = 0; i < data.length; i += 4) {
-    const noise = (Math.random() - 0.5) * 18;
-    data[i] = clampByte(data[i] + noise);
-    data[i + 1] = clampByte(data[i + 1] + noise);
-    data[i + 2] = clampByte(data[i + 2] + noise);
+/** Smooth noise in [0, 1] that repeats every `size` pixels; `cells` = coarsest features per tile. */
+function tileableNoise(size: number, cells: number, octaves: number): Float32Array {
+  const out = new Float32Array(size * size);
+  let total = 0;
+  for (let octave = 0; octave < octaves; octave++) {
+    const n = cells << octave;
+    const amplitude = 0.5 ** octave;
+    total += amplitude;
+    const lattice = Float32Array.from({ length: n * n }, () => Math.random());
+    for (let y = 0; y < size; y++) {
+      const gy = (y / size) * n;
+      const y0 = Math.floor(gy), y1 = (y0 + 1) % n;
+      const ty = gy - y0, sy = ty * ty * (3 - 2 * ty);
+      for (let x = 0; x < size; x++) {
+        const gx = (x / size) * n;
+        const x0 = Math.floor(gx), x1 = (x0 + 1) % n;
+        const tx = gx - x0, sx = tx * tx * (3 - 2 * tx);
+        const top = lattice[y0 * n + x0] * (1 - sx) + lattice[y0 * n + x1] * sx;
+        const bottom = lattice[y1 * n + x0] * (1 - sx) + lattice[y1 * n + x1] * sx;
+        out[y * size + x] += amplitude * (top * (1 - sy) + bottom * sy);
+      }
+    }
   }
-  ctx.putImageData(imageData, 0, 0);
+  return out.map((v) => v / total);
+}
 
-  // White edge lines.
-  const lineWidthPx = TEXTURE_SIZE * LINE_WIDTH_FRACTION;
-  ctx.fillStyle = "#e8e8e0";
-  ctx.fillRect(0, 0, lineWidthPx, TEXTURE_SIZE);
-  ctx.fillRect(TEXTURE_SIZE - lineWidthPx, 0, lineWidthPx, TEXTURE_SIZE);
+/** Stretches values to the full [0, 1] range. */
+function normalized(values: Float32Array): Float32Array {
+  let lo = Infinity, hi = -Infinity;
+  for (const v of values) {
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  return values.map((v) => (v - lo) / (hi - lo));
+}
 
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = THREE.ClampToEdgeWrapping;
+function createDataTexture(data: Uint8Array, size: number): THREE.DataTexture {
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
   return texture;
 }
 
-function clampByte(v: number): number {
-  return Math.max(0, Math.min(255, v));
+/**
+ * For the road shader (design 6.7.4). `detail` holds noise, not a color: R =
+ * stone grain, G = broad mottling, B = medium noise, A = medium noise again,
+ * but unrelated to B. `normal` has the bumps of the same stones.
+ */
+export function createAsphaltTextures(): { detail: THREE.DataTexture; normal: THREE.DataTexture } {
+  const stones = normalized(tileableNoise(TEXTURE_SIZE, 128, 2));
+  const channels = [
+    stones,
+    normalized(tileableNoise(TEXTURE_SIZE, 4, 5)),
+    normalized(tileableNoise(TEXTURE_SIZE, 8, 5)),
+    normalized(tileableNoise(TEXTURE_SIZE, 8, 3)),
+  ];
+  const data = new Uint8Array(TEXTURE_SIZE * TEXTURE_SIZE * 4);
+  channels.forEach((channel, c) => channel.forEach((v, i) => (data[i * 4 + c] = v * 255)));
+  return { detail: createDataTexture(data, TEXTURE_SIZE), normal: createDataTexture(bumps(stones), TEXTURE_SIZE) };
+}
+
+function bumps(height: Float32Array): Uint8Array {
+  const size = TEXTURE_SIZE;
+  const at = (x: number, y: number): number => height[((y + size) % size) * size + ((x + size) % size)];
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = at(x - 1, y) - at(x + 1, y);
+      const dy = at(x, y - 1) - at(x, y + 1);
+      const length = Math.hypot(dx, dy, 1);
+      data.set([127.5 * (1 + dx / length), 127.5 * (1 + dy / length), 127.5 * (1 + 1 / length), 255], (y * size + x) * 4);
+    }
+  }
+  return data;
 }
 
 /**
@@ -218,25 +254,79 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Alternating red/white curb stripe, used by render/circuitScenery.ts for
- * Suzuka (design 6.12). Tiles along the strip's length via `.repeat.y`
- * (set by the caller, same convention as the asphalt texture's `v = s/10`).
+ * Red/white curb blocks with wear, used by render/curb.ts. u runs from the
+ * road outward, v along the curb: four red and four white blocks per tile.
  */
 export function createCurbTexture(): THREE.CanvasTexture {
+  const width = 128;
+  const height = 2048;
+  const blocks = 8;
   const canvas = document.createElement("canvas");
-  canvas.width = TEXTURE_SIZE;
-  canvas.height = TEXTURE_SIZE;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("2D canvas context unavailable");
 
-  ctx.fillStyle = "#c81e2c";
-  ctx.fillRect(0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
-  ctx.fillStyle = "#e8e8e0";
-  ctx.fillRect(0, 0, TEXTURE_SIZE, TEXTURE_SIZE / 2);
+  const blockHeight = height / blocks;
+  for (let i = 0; i < blocks; i++) {
+    ctx.fillStyle = i % 2 === 0 ? "#dcdbd2" : "#b8202b";
+    ctx.fillRect(0, i * blockHeight, width, blockHeight);
+    ctx.fillStyle = "rgba(20, 18, 16, 0.55)"; // joint between blocks
+    ctx.fillRect(0, i * blockHeight - 2, width, 4);
+  }
+  // Tires cross mostly the road-side half: dark streaks along the curb.
+  for (let i = 0; i < 90; i++) {
+    const x = Math.random() ** 1.7 * width;
+    const length = 80 + Math.random() * 700;
+    ctx.fillStyle = `rgba(18, 17, 17, ${0.05 + Math.random() * 0.13})`;
+    ctx.fillRect(x, Math.random() * (height + length) - length, 2 + Math.random() * 9, length);
+  }
+  const image = ctx.getImageData(0, 0, width, height);
+  for (let i = 0; i < image.data.length; i += 4) {
+    const shade = 0.88 + Math.random() * 0.18;
+    for (let c = 0; c < 3; c++) image.data[i + c] = Math.min(255, image.data[i + c] * shade);
+  }
+  ctx.putImageData(image, 0, 0);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.ClampToEdgeWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
   return texture;
+}
+
+/** Streaky rubber left by one tire (white; alpha = coverage). u across, v along. */
+export function createTireMarkTexture(): THREE.DataTexture {
+  const size = 128;
+  const noise = normalized(tileableNoise(size, 4, 4));
+  const ribs = Float32Array.from({ length: size }, () => 0.65 + 0.35 * Math.random());
+  const data = new Uint8Array(size * size * 4).fill(255);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const across = Math.abs((x + 0.5) / size - 0.5) * 2; // 0 center .. 1 edge
+      const edge = 1 - THREE.MathUtils.smoothstep(across, 0.8, 1);
+      const shoulder = 0.7 + 0.3 * THREE.MathUtils.smoothstep(across, 0.3, 0.8); // a locked tire presses on its shoulders
+      data[(y * size + x) * 4 + 3] = 255 * edge * shoulder * ribs[x] * (0.55 + 0.45 * noise[y * size + x]);
+    }
+  }
+  const texture = createDataTexture(data, size);
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  return texture;
+}
+
+/** One puff of smoke: R = lighter and darker billows, A = soft irregular disc. */
+export function createSmokeTexture(): THREE.DataTexture {
+  const size = 128;
+  const noise = normalized(tileableNoise(size, 4, 4));
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const n = noise[y * size + x];
+      const radius = Math.hypot((x + 0.5) / size - 0.5, (y + 0.5) / size - 0.5) * 2;
+      const alpha = (1 - THREE.MathUtils.smoothstep(radius, 0.1, 1)) * (0.35 + 0.65 * n);
+      data.set([255 * n, 255 * n, 255 * n, 255 * alpha], (y * size + x) * 4);
+    }
+  }
+  return createDataTexture(data, size);
 }
