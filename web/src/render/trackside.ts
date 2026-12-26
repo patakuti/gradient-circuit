@@ -10,7 +10,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { CircuitFacilities, Side, SideRange } from "../course/facilities";
-import type { Track } from "../sim/track";
 import {
   BRAND_COUNT,
   brandUv,
@@ -21,7 +20,7 @@ import {
   createMarkerTexture,
   createTireWallTextures,
 } from "./circuitTextures";
-import { frameAt, inRange, PartList, rangeLength, sweepMesh, uncovered, type Profile } from "./placement";
+import { frameAt, inRange, PartList, rangeLength, sweepMesh, uncovered, type Profile, type Roadside, type SweepOptions } from "./placement";
 import { createRng } from "./scenery";
 
 const SIDES = ["left", "right"] as const;
@@ -52,20 +51,20 @@ const BOARDS_PER_BRAND = 5;
 const MARKERS_M = [150, 100, 50];
 const MARSHAL_POST_SPACING_M = 390;
 
-/** How far the guardrail sits outside the barrier line: behind the tires, where there are any. */
-function railOffsetAt(track: Track, tires: SideRange[], side: Side, s: number): number {
+/** How far the guardrail sits outside the barrier line: behind the tires (or whatever faces it), where there are any. */
+export function railOffsetAt(track: Roadside, faced: SideRange[], side: Side, s: number, depth = TIRE_DEPTH_M): number {
   let ease = 0;
-  for (const range of tires) {
+  for (const range of faced) {
     if (range.side !== side) continue;
     const into = rangeLength(track, { sStart: range.sStart, sEnd: s }); // wraps to almost a lap just before the start
     const length = rangeLength(track, range);
     const outside = into <= length ? 0 : Math.min(into - length, track.length - into);
     ease = Math.max(ease, 1 - THREE.MathUtils.smoothstep(outside, 0, TIRE_EASE_M));
   }
-  return ease * (TIRE_DEPTH_M + 0.1);
+  return ease * (depth + 0.1);
 }
 
-function instanced(
+export function instanced(
   geometry: THREE.BufferGeometry,
   material: THREE.Material,
   matrices: THREE.Matrix4[],
@@ -78,14 +77,14 @@ function instanced(
 }
 
 /** Evenly spaced positions along a range, both ends included. */
-function along(track: Track, range: SideRange, spacing: number): number[] {
+export function along(track: Roadside, range: SideRange, spacing: number): number[] {
   const length = rangeLength(track, range);
   const n = Math.max(1, Math.round(length / spacing));
   return Array.from({ length: n + 1 }, (_, i) => range.sStart + (i / n) * length);
 }
 
 export function buildTrackside(
-  track: Track,
+  track: Roadside,
   facilities: CircuitFacilities,
   /** Bridge edges: walled in concrete, with nothing standing behind. */
   bridges: SideRange[],
@@ -125,7 +124,7 @@ export function buildTrackside(
 }
 
 /** Joins overlapping ranges on the same side, so nothing is built twice. */
-function mergeRanges(track: Track, ranges: SideRange[]): SideRange[] {
+export function mergeRanges(track: Roadside, ranges: SideRange[]): SideRange[] {
   const result: SideRange[] = [];
   for (const side of SIDES) {
     const step = 5;
@@ -143,10 +142,11 @@ function mergeRanges(track: Track, ranges: SideRange[]): SideRange[] {
   return result;
 }
 
-function buildGuardrails(
-  track: Track,
+export function buildGuardrails(
+  track: Roadside,
   ranges: SideRange[],
   railOffset: (side: Side, s: number) => number,
+  { step = 2, lightAt }: Pick<SweepOptions, "step" | "lightAt"> = {},
 ): THREE.Group {
   const group = new THREE.Group();
   group.name = "guardrails";
@@ -156,6 +156,7 @@ function buildGuardrails(
     normalScale: new THREE.Vector2(0.8, 0.8),
     metalness: 0.55,
     roughness: 0.5,
+    vertexColors: lightAt !== undefined,
   });
   for (const range of ranges) {
     const profile: Profile = (sample) => {
@@ -165,23 +166,21 @@ function buildGuardrails(
         { out, up: bottom + BEAM_HEIGHT_M, u: 1 },
       ]);
     };
-    group.add(sweepMesh(track, [range], profile, beams, { vTile: BEAM_LENGTH_M }));
+    group.add(sweepMesh(track, [range], profile, beams, { step, vTile: BEAM_LENGTH_M, lightAt }));
   }
-  const posts = ranges.flatMap((range) =>
-    along(track, range, POST_SPACING_M).map((s) => frameAt(track, s, range.side, railOffset(range.side, s) + 0.1, 0.35)),
+  const at = ranges.flatMap((range) => along(track, range, POST_SPACING_M).map((s) => ({ s, side: range.side })));
+  const posts = instanced(
+    new THREE.BoxGeometry(0.1, 1.45, 0.14),
+    new THREE.MeshStandardMaterial({ color: 0x8b8f91, metalness: 0.5, roughness: 0.55 }),
+    at.map(({ s, side }) => frameAt(track, s, side, railOffset(side, s) + 0.1, 0.35)),
+    "guardrailPosts",
   );
-  group.add(
-    instanced(
-      new THREE.BoxGeometry(0.1, 1.45, 0.14),
-      new THREE.MeshStandardMaterial({ color: 0x8b8f91, metalness: 0.5, roughness: 0.55 }),
-      posts,
-      "guardrailPosts",
-    ),
-  );
+  if (lightAt) at.forEach(({ s }, i) => posts.setColorAt(i, new THREE.Color().setScalar(lightAt(s))));
+  group.add(posts);
   return group;
 }
 
-function buildTireBarriers(track: Track, ranges: SideRange[]): THREE.Mesh {
+function buildTireBarriers(track: Roadside, ranges: SideRange[]): THREE.Mesh {
   const { map, normalMap } = createTireWallTextures();
   const material = new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.9 });
   const front = { up: -0.05, u: 0 };
@@ -204,7 +203,7 @@ function buildTireBarriers(track: Track, ranges: SideRange[]): THREE.Mesh {
   return mesh;
 }
 
-function buildConcreteWalls(track: Track, ranges: SideRange[]): THREE.Mesh {
+function buildConcreteWalls(track: Roadside, ranges: SideRange[]): THREE.Mesh {
   const material = new THREE.MeshStandardMaterial({ map: createConcreteTexture(), roughness: 0.9 });
   const tile = 6;
   const mesh = sweepMesh(
@@ -222,7 +221,7 @@ function buildConcreteWalls(track: Track, ranges: SideRange[]): THREE.Mesh {
   return mesh;
 }
 
-function buildFences(track: Track, ranges: SideRange[], offset: (side: Side, s: number) => number): THREE.Group {
+export function buildFences(track: Roadside, ranges: SideRange[], offset: (side: Side, s: number) => number): THREE.Group {
   const group = new THREE.Group();
   group.name = "catchFences";
   const wire = new THREE.MeshStandardMaterial({
@@ -230,11 +229,12 @@ function buildFences(track: Track, ranges: SideRange[], offset: (side: Side, s: 
     transparent: true,
     depthWrite: false,
     opacity: 0.7,
+    forceSinglePass: true, // a flat sheet: its two sides never show at once
     roughness: 0.6,
   });
-  const posts = new PartList();
   const steel = 0x84898c;
   for (const range of ranges) {
+    const posts = new PartList();
     const profile: Profile = (sample) => {
       const out = offset(range.side, sample.s);
       return [
@@ -260,8 +260,8 @@ function buildFences(track: Track, ranges: SideRange[], offset: (side: Side, s: 
         posts.bar(new THREE.Matrix4(), [from.x, from.y, from.z], [to.x, to.y, to.z], 0.025, 0xa3a7a9, 3);
       }
     }
+    group.add(posts.build("fencePosts", { roughness: 0.5, metalness: 0.4 }));
   }
-  group.add(posts.build("fencePosts", { roughness: 0.5, metalness: 0.4 }));
   return group;
 }
 
@@ -272,8 +272,8 @@ function panel(width: number, height: number, [u0, v0, u1, v1]: [number, number,
   return geometry.rotateY(Math.PI); // PlaneGeometry faces +Z, the track is toward -Z
 }
 
-function buildSignboards(
-  track: Track,
+export function buildSignboards(
+  track: Roadside,
   ranges: SideRange[],
   offset: (side: Side, s: number) => number,
   allowed: (s: number, side: Side) => boolean,
@@ -308,7 +308,7 @@ function buildSignboards(
 }
 
 function buildBrakingMarkers(
-  track: Track,
+  track: Roadside,
   points: number[],
   railOffset: (side: Side, s: number) => number,
   allowed: (s: number, side: Side) => boolean,
@@ -343,7 +343,7 @@ function buildBrakingMarkers(
 
 /** Small raised huts with an orange stripe and a light panel. */
 function buildMarshalPosts(
-  track: Track,
+  track: Roadside,
   walls: SideRange[],
   railOffset: (side: Side, s: number) => number,
   allowed: (s: number, side: Side) => boolean,

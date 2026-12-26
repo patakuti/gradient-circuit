@@ -8,8 +8,7 @@
 import * as THREE from "three";
 import type { CourseOption } from "../course/catalog";
 import type { SideRange } from "../course/facilities";
-import { bandWidth, barrierOffsetAt } from "../sim/surface";
-import type { Track } from "../sim/track";
+import { bandWidth } from "../sim/surface";
 import { buildCurbGeometry, createCurbMaterial } from "./curb";
 import { buildFoliage } from "./foliage";
 import { buildGrandstands, grandstandDepth } from "./grandstand";
@@ -18,7 +17,7 @@ import { Landscape } from "./landscape";
 import { buildFerrisWheel, buildStartGantry } from "./landmarks";
 import { bridgeEdges, buildOverpass, findOverpass } from "./overpass";
 import { buildPit, PIT_DEPTH_M } from "./pitBuilding";
-import { sweepMesh, uncovered } from "./placement";
+import { sweepMesh, uncovered, type Roadside } from "./placement";
 import { markGround } from "./scenery";
 import { buildTrackside } from "./trackside";
 
@@ -26,7 +25,7 @@ const SIDES = ["left", "right"] as const;
 
 const GRASS_WIDTH_M = bandWidth("circuit", "grass");
 
-export function buildCircuitScenery(renderer: THREE.WebGLRenderer, track: Track, course: CourseOption): THREE.Group {
+export function buildCircuitScenery(renderer: THREE.WebGLRenderer, track: Roadside, course: CourseOption): THREE.Group {
   const { facilities } = course;
   if (!facilities) throw new Error(`Course "${course.id}" needs facilities`);
   const group = new THREE.Group();
@@ -34,7 +33,7 @@ export function buildCircuitScenery(renderer: THREE.WebGLRenderer, track: Track,
 
   const overpass = findOverpass(track);
   const bridges = bridgeEdges(overpass);
-  const half = barrierOffsetAt("circuit", track.sampleAt(0), "left"); // the same all the way around
+  const half = track.barrierAt(track.sampleAt(0), "left"); // the same all the way around
   const { pit } = facilities;
   const pitArea: SideRange = { sStart: pit.laneStart, sEnd: pit.laneEnd, side: pit.side };
   const landscape = new Landscape(
@@ -58,7 +57,7 @@ export function buildCircuitScenery(renderer: THREE.WebGLRenderer, track: Track,
   return group;
 }
 
-function buildCurbs(track: Track): THREE.Group {
+function buildCurbs(track: Roadside): THREE.Group {
   const group = new THREE.Group();
   group.name = "curbs";
   const material = createCurbMaterial();
@@ -67,7 +66,7 @@ function buildCurbs(track: Track): THREE.Group {
 }
 
 /** The mown strip between the curb and the barrier, worn bare next to the curb. */
-function buildVerges(track: Track): THREE.Group {
+function buildVerges(track: Roadside): THREE.Group {
   const group = new THREE.Group();
   group.name = "grassVerge";
   const material = createGroundMaterial();

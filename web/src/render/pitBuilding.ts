@@ -6,9 +6,8 @@
 
 import * as THREE from "three";
 import type { CircuitFacilities } from "../course/facilities";
-import type { Track } from "../sim/track";
 import { createPitFacadeTextures } from "./circuitTextures";
-import { frameAt, PartList, rangeLength, sweepMesh, type Profile } from "./placement";
+import { frameAt, PartList, rangeLength, sweepMesh, type Profile, type Roadside } from "./placement";
 import { markGround } from "./scenery";
 
 const LANE_OUT_M = 0.5; // the lane starts behind the pit wall
@@ -22,7 +21,7 @@ const BAY_TILE_M = 24;
 /** How much level ground the pit area needs, from the barrier line. */
 export const PIT_DEPTH_M = APRON_WIDTH_M + 3;
 
-export function buildPit(track: Track, pit: CircuitFacilities["pit"]): THREE.Group {
+export function buildPit(track: Roadside, pit: CircuitFacilities["pit"]): THREE.Group {
   const group = new THREE.Group();
   group.name = "pit";
 

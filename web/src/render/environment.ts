@@ -1,6 +1,5 @@
 /**
- * Scene environment: sky, sun with shadows, image-based light, fog, ground
- * plane.
+ * Scene environment: sky, sun with shadows, image-based light and fog.
  *
  * Design ref: 02_design.md sections 6.7 / 6.7.3.
  */
@@ -9,12 +8,9 @@ import * as THREE from "three";
 import { CSM } from "three/addons/csm/CSM.js";
 import type { Track } from "../sim/track";
 import { bakeSky, installSkyFog, sunDirection, type AtmosphereParams } from "./atmosphere";
+import type { TrackLine } from "./placement";
 import type { QualityPreset } from "./quality";
 
-// Exported so render/embankment.ts's downward strip matches the ground
-// plane's color exactly (single source of truth, not a second copy).
-export const GROUND_COLOR = 0x2a2f26;
-const GROUND_MARGIN_M = 20.0; // how far below the lowest track point the ground plane sits
 const FOG_NEAR_FRACTION = 0.3;
 const FOG_FAR_FRACTION = 1.0;
 
@@ -45,11 +41,9 @@ export interface TrackBounds {
 }
 
 /**
- * Track's horizontal extent and lowest point, used to size the ground
- * plane. Exported so render/terrain.ts (P29) can size its heightfield grid
- * from the same single scan instead of walking every sample a second time.
+ * Track's horizontal extent and lowest point, for sizing the land and the haze.
  */
-export function trackBounds(track: Track): TrackBounds {
+export function trackBounds(track: TrackLine): TrackBounds {
   let minY = Infinity;
   let minX = Infinity, maxX = -Infinity;
   let minZ = Infinity, maxZ = -Infinity;
@@ -99,8 +93,6 @@ function splitCascades(cascades: number, _near: number, far: number, breaks: num
 }
 
 export class Environment {
-  /** Ground plane's Y, exposed so render/embankment.ts can connect the road edge down to it without a second copy of GROUND_MARGIN_M. */
-  readonly groundY: number;
   /** Prefiltered sky, for materials that need their own reflection strength (the car, in tunnels). */
   readonly envMap: THREE.Texture;
   private readonly sunDir: THREE.Vector3;
@@ -132,19 +124,8 @@ export class Environment {
 
     const bounds = trackBounds(track);
     // The color is unused (atmosphere.ts's fog reads the sky instead).
-    scene.fog = new THREE.Fog(0xffffff, bounds.radius * FOG_NEAR_FRACTION, bounds.radius * FOG_FAR_FRACTION);
-
-    this.groundY = bounds.minY - GROUND_MARGIN_M;
-    const groundGeometry = new THREE.CircleGeometry(bounds.radius, 64);
-    groundGeometry.rotateX(-Math.PI / 2);
-    const ground = new THREE.Mesh(
-      groundGeometry,
-      new THREE.MeshStandardMaterial({ color: GROUND_COLOR, roughness: 1.0 }),
-    );
-    ground.position.set(bounds.centerX, this.groundY, bounds.centerZ);
-    ground.receiveShadow = true;
-    ground.name = "ground";
-    scene.add(ground);
+    const haze = atmosphere.haze ?? { near: bounds.radius * FOG_NEAR_FRACTION, far: bounds.radius * FOG_FAR_FRACTION };
+    scene.fog = new THREE.Fog(0xffffff, haze.near, haze.far);
 
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   }

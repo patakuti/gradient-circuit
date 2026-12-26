@@ -6,14 +6,14 @@
 
 import * as THREE from "three";
 import type { CircuitFacilities } from "../course/facilities";
-import type { Track } from "../sim/track";
 import { brandUv, createBrandTexture } from "./circuitTextures";
 import type { Landscape } from "./landscape";
-import { frameAt, PartList } from "./placement";
+import { frameAt, PartList, type Roadside } from "./placement";
 
 const GANTRY_CLEARANCE_M = 6.2;
 
-export function buildStartGantry(track: Track): THREE.Group {
+/** `half`: from the road's middle to the posts. */
+export function buildStartGantry(track: Roadside, half = 12.4): THREE.Group {
   const group = new THREE.Group();
   group.name = "startGantry";
   const at = track.sampleAt(4);
@@ -23,7 +23,6 @@ export function buildStartGantry(track: Track): THREE.Group {
     .setPosition(at.position.x, at.position.y, at.position.z);
   const parts = new PartList();
   const steel = 0x4a4e52;
-  const half = 12.4; // just behind the barriers
   const top = GANTRY_CLEARANCE_M + 1.8;
   for (const z of [-0.6, 0.6]) {
     for (const x of [-half, half]) parts.box(frame, [x, top / 2 - 0.5, z], [0.3, top + 1, 0.3], steel);
@@ -47,7 +46,7 @@ export function buildStartGantry(track: Track): THREE.Group {
   const banner = new THREE.PlaneGeometry(7.2, 1.8);
   banner.setAttribute("uv", new THREE.Float32BufferAttribute([u0, v1, u1, v1, u0, v0, u1, v0], 2));
   const sign = new THREE.MeshStandardMaterial({ map: createBrandTexture(), roughness: 0.6 });
-  for (const x of [-7.4, 7.4]) {
+  for (const x of half > 10 ? [-7.4, 7.4] : [0]) {
     const board = new THREE.Mesh(banner, sign);
     board.applyMatrix4(frame.clone().multiply(new THREE.Matrix4().makeTranslation(x, top - 0.9, 0.78)));
     group.add(board);
@@ -56,7 +55,7 @@ export function buildStartGantry(track: Track): THREE.Group {
 }
 
 export function buildFerrisWheel(
-  track: Track,
+  track: Roadside,
   landscape: Landscape,
   { s, side, distance }: CircuitFacilities["ferrisWheel"],
 ): THREE.Mesh {

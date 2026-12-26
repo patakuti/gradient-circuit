@@ -7,8 +7,7 @@
 
 import * as THREE from "three";
 import type { SideRange } from "../course/facilities";
-import type { Track } from "../sim/track";
-import { PartList, sweepMesh } from "./placement";
+import { PartList, sweepMesh, type Roadside } from "./placement";
 import { createConcreteTexture } from "./circuitTextures";
 
 const NEAR_S_M = 150; // points closer than this along the lap are the same stretch of road
@@ -29,7 +28,7 @@ export interface Overpass {
   under: { sStart: number; sEnd: number };
 }
 
-export function findOverpass(track: Track): Overpass | null {
+export function findOverpass(track: Roadside): Overpass | null {
   const step = 2;
   const points: { s: number; x: number; y: number; z: number }[] = [];
   for (let s = 0; s < track.length; s += step) points.push({ s, ...track.sampleAt(s).position });
@@ -54,7 +53,7 @@ export function findOverpass(track: Track): Overpass | null {
 
 /** The part of the road at `s` (this wide) lying over or under the road at `otherS`. */
 function overlap(
-  track: Track,
+  track: Roadside,
   s: number,
   half: number,
   otherS: number,
@@ -86,7 +85,7 @@ export function bridgeEdges(overpass: Overpass | null): SideRange[] {
 }
 
 /** The parapet itself is one of render/trackside.ts's concrete walls. */
-export function buildOverpass(track: Track, overpass: Overpass): THREE.Group {
+export function buildOverpass(track: Roadside, overpass: Overpass): THREE.Group {
   const group = new THREE.Group();
   group.name = "overpass";
   const concrete = new THREE.MeshStandardMaterial({ map: createConcreteTexture(), roughness: 0.92 });
