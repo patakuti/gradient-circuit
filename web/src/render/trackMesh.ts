@@ -1,61 +1,50 @@
 /**
  * Road-surface mesh generation from a Track.
  *
- * Design ref: 02_design.md section 6.7. A triangle strip: for each sample,
- * a left/right edge point offset from the centerline by widthLeft/
- * widthRight along the (horizontal) normal; two triangles connect each
- * pair of adjacent samples, with the loop closed back to sample 0.
+ * Design ref: 02_design.md sections 6.7 / 6.7.4. A triangle strip: for each
+ * sample, a left/right edge point offset from the centerline by widthLeft/
+ * widthRight along the (horizontal) normal; two triangles connect each pair
+ * of adjacent samples. The loop is closed by a second row at sample 0's
+ * position, so along-track coordinates run to the full length instead of
+ * jumping back to 0 within the last segment.
  */
 
 import * as THREE from "three";
 import type { Track } from "../sim/track";
-import type { CourseFeature } from "../course/catalog";
+import type { CourseFeature, CourseKind } from "../course/catalog";
+import { ASPHALT_TILE_M, createRoadMaterial } from "./roadSurface";
+import type { RoadWear } from "./roadWear";
+import { weldLoopNormals } from "./scenery";
 import { shadeStrip } from "./tunnelShade";
-import { createAsphaltTexture } from "./textures";
 
-const TEXTURE_TILE_LENGTH_M = 10.0; // design 6.7: v = s / 10.0
+export function buildTrackMesh(
+  track: Track,
+  courseKind: CourseKind,
+  features: CourseFeature[],
+  wear: RoadWear,
+): THREE.Mesh {
+  const rows = track.count + 1;
+  const positions = new Float32Array(rows * 2 * 3);
+  const uvs = new Float32Array(rows * 2 * 2);
+  const roadPositions = new Float32Array(rows * 2 * 2); // (d, s)
+  const roadProfiles = new Float32Array(rows * 2 * 3); // (widthLeft, widthRight, rubber), same on both edges
 
-export function buildTrackMesh(track: Track, features: CourseFeature[]): THREE.Mesh {
-  const n = track.count;
-  const positions = new Float32Array(n * 2 * 3);
-  const uvs = new Float32Array(n * 2 * 2);
-
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < rows; i++) {
     const s = i * track.ds;
-    const sample = track.sampleAt(s);
-    const left = {
-      x: sample.position.x + sample.normal.x * sample.widthLeft,
-      y: sample.position.y + sample.normal.y * sample.widthLeft,
-      z: sample.position.z + sample.normal.z * sample.widthLeft,
-    };
-    const right = {
-      x: sample.position.x - sample.normal.x * sample.widthRight,
-      y: sample.position.y - sample.normal.y * sample.widthRight,
-      z: sample.position.z - sample.normal.z * sample.widthRight,
-    };
-
-    const li = i * 2; // left vertex index
-    const ri = i * 2 + 1; // right vertex index
-
-    positions[li * 3] = left.x;
-    positions[li * 3 + 1] = left.y;
-    positions[li * 3 + 2] = left.z;
-    positions[ri * 3] = right.x;
-    positions[ri * 3 + 1] = right.y;
-    positions[ri * 3 + 2] = right.z;
-
-    const v = s / TEXTURE_TILE_LENGTH_M;
-    uvs[li * 2] = 1; // left edge -> u=1
-    uvs[li * 2 + 1] = v;
-    uvs[ri * 2] = 0; // right edge -> u=0
-    uvs[ri * 2 + 1] = v;
+    const { position, normal, widthLeft, widthRight } = track.sampleAt(s);
+    for (const [side, d] of [widthLeft, -widthRight].entries()) {
+      const vertex = i * 2 + side;
+      positions.set([position.x + normal.x * d, position.y + normal.y * d, position.z + normal.z * d], vertex * 3);
+      uvs.set([d / ASPHALT_TILE_M, s / ASPHALT_TILE_M], vertex * 2);
+      roadPositions.set([d, s], vertex * 2);
+      roadProfiles.set([widthLeft, widthRight, wear.rubber[i % track.count]], vertex * 3);
+    }
   }
 
   const indices: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
+  for (let i = 0; i < track.count; i++) {
     const l0 = i * 2, r0 = i * 2 + 1;
-    const l1 = j * 2, r1 = j * 2 + 1;
+    const l1 = l0 + 2, r1 = r0 + 2;
     // two triangles per segment, both wound so the normal faces "up"
     // given left/right vertex order and increasing s direction.
     indices.push(l0, r0, l1);
@@ -65,20 +54,14 @@ export function buildTrackMesh(track: Track, features: CourseFeature[]): THREE.M
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  geometry.setAttribute("roadPosition", new THREE.BufferAttribute(roadPositions, 2));
+  geometry.setAttribute("roadProfile", new THREE.BufferAttribute(roadProfiles, 3));
   geometry.setIndex(indices);
   shadeStrip(geometry, track, features);
   geometry.computeVertexNormals(); // area-weighted average, per design 6.7
+  weldLoopNormals(geometry);
 
-  const texture = createAsphaltTexture();
-  texture.repeat.set(1, 1);
-  const material = new THREE.MeshStandardMaterial({
-    map: texture,
-    vertexColors: true, // tunnel darkness (design 6.7.3)
-    roughness: 0.9,
-    metalness: 0.0,
-  });
-
-  const mesh = new THREE.Mesh(geometry, material);
+  const mesh = new THREE.Mesh(geometry, createRoadMaterial(courseKind, track.length));
   mesh.castShadow = true; // the crossover bridge shades the road beneath it
   mesh.receiveShadow = true;
   mesh.name = "trackSurface";

@@ -130,6 +130,7 @@ const HALO_TUBE_SEGMENTS = 16;
 
 export const WHEEL_RADIUS = 0.33; // exported so main.ts can convert speed to a rolling angular rate (design 6.8.1)
 const WHEEL_THICKNESS = 0.28;
+export const TIRE_WIDTH = WHEEL_THICKNESS;
 const WHEEL_INSET_FROM_END = 0.5; // distance from the front/rear bumper to each axle
 const RIM_RADIUS = WHEEL_RADIUS * 0.55;
 const ROLL_CENTER_HEIGHT = WHEEL_RADIUS; // chassis roll axis at axle height, display-only choice (design 6.8.2)
@@ -141,6 +142,16 @@ export const VEHICLE_BOUNDS = new THREE.Box3(
 );
 
 const BODY_LENGTH = NOSE_LENGTH + REAR_LENGTH;
+const WHEEL_X = REAR_WIDTH / 2 + WHEEL_THICKNESS / 2;
+const WHEEL_Z = BODY_LENGTH / 2 - WHEEL_INSET_FROM_END;
+
+/** Where the tires touch the road, car-local: +x = left, +z = forward (render/tireMarks.ts, smoke). */
+export const WHEEL_POSITIONS = [
+  { x: WHEEL_X, z: WHEEL_Z, front: true },
+  { x: -WHEEL_X, z: WHEEL_Z, front: true },
+  { x: WHEEL_X, z: -WHEEL_Z, front: false },
+  { x: -WHEEL_X, z: -WHEEL_Z, front: false },
+];
 
 const BODY_COLOR = 0xb80a14;
 const SECONDARY_COLOR = 0x1e2226; // two-tone panel (side pods, nose tip band) -- design 6.8.1
@@ -458,23 +469,21 @@ export function buildVehicleMesh(envMap: THREE.Texture): VehicleMeshHandles {
   // pivot's own origin can stay at the same point (rotating in place).
   const wheelMaterial = new THREE.MeshStandardMaterial({ color: WHEEL_COLOR, roughness: 0.85 });
   const rimMaterial = new THREE.MeshStandardMaterial({ color: RIM_COLOR, roughness: 0.3, metalness: 0.9 });
-  const xOffset = REAR_WIDTH / 2 + WHEEL_THICKNESS / 2;
-  const zOffset = BODY_LENGTH / 2 - WHEEL_INSET_FROM_END;
 
   const rearAxles: THREE.Group[] = [];
-  for (const x of [-xOffset, xOffset]) {
+  for (const x of [-WHEEL_X, WHEEL_X]) {
     const axle = buildWheelAxle(wheelMaterial, rimMaterial);
-    axle.position.set(x, WHEEL_RADIUS, -zOffset);
+    axle.position.set(x, WHEEL_RADIUS, -WHEEL_Z);
     group.add(axle);
     rearAxles.push(axle);
   }
 
   const frontSteerPivots: THREE.Group[] = [];
   const frontAxles: THREE.Group[] = [];
-  for (const x of [-xOffset, xOffset]) {
+  for (const x of [-WHEEL_X, WHEEL_X]) {
     const axle = buildWheelAxle(wheelMaterial, rimMaterial);
     const steerPivot = new THREE.Group();
-    steerPivot.position.set(x, WHEEL_RADIUS, zOffset);
+    steerPivot.position.set(x, WHEEL_RADIUS, WHEEL_Z);
     steerPivot.add(axle);
     group.add(steerPivot);
     frontSteerPivots.push(steerPivot);
@@ -487,7 +496,7 @@ export function buildVehicleMesh(envMap: THREE.Texture): VehicleMeshHandles {
     if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial) litMaterials.add(object.material);
   });
   for (const material of litMaterials) material.envMap = envMap;
-  group.add(buildContactShadows([-xOffset, xOffset].flatMap((x) => [{ x, z: zOffset }, { x, z: -zOffset }]))); // after enableShadows(): it neither casts nor receives
+  group.add(buildContactShadows(WHEEL_POSITIONS)); // after enableShadows(): it neither casts nor receives
 
   return {
     group,

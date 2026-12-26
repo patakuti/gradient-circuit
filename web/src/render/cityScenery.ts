@@ -16,7 +16,8 @@ import type { Track, TrackSample } from "../sim/track";
 import type { CourseFeature } from "../course/catalog";
 import { CURB_BAND, barrierOffsetAt } from "../sim/surface";
 import { buildStrip, createRng, markGround } from "./scenery";
-import { createCurbTexture, createWaterNormalTexture, createWindowTextures } from "./textures";
+import { buildCurbGeometry, createCurbMaterial } from "./curb";
+import { createWaterNormalTexture, createWindowTextures } from "./textures";
 import { shadeStrip } from "./tunnelShade";
 
 const BUILDING_SPACING_M = 22;
@@ -131,15 +132,6 @@ const BOAT_SKIP_PROBABILITY = 0.25;
 
 const CLEARANCE_CHECK_STEP_M = 3; // coarse sampling for the overlap checks below
 const CLEARANCE_MARGIN_M = 1.0;
-
-// Curb corners (design 6.12.2/6.13.5, P27). Height/tile length match
-// render/circuitScenery.ts's CURB_HEIGHT_M/CURB_TILE_M -- same physical
-// curb, same render treatment, just not worth importing a render-only
-// constant across files for. The width, by contrast, is physics-derived
-// (it's also the band stepVehicle() grips on), so it comes from
-// sim/surface.ts's CURB_BAND instead of a second hardcoded copy.
-const MONACO_CURB_HEIGHT_M = 0.05;
-const MONACO_CURB_TILE_M = 4;
 
 /**
  * `sStart > sEnd` (P30) means the range wraps past the loop's s=0 seam
@@ -351,24 +343,11 @@ function buildStreetGround(track: Track, features: CourseFeature[], groundY: num
 function buildMonacoCurbs(track: Track, features: CourseFeature[]): THREE.Group {
   const group = new THREE.Group();
   group.name = "curbs";
-  const texture = createCurbTexture();
-  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.7, side: THREE.DoubleSide });
-
-  const edgeAt = (sample: TrackSample, side: "left" | "right", offset: number): Vec3 => {
-    const halfWidth = side === "left" ? sample.widthLeft : sample.widthRight;
-    const sign = side === "left" ? 1 : -1;
-    return add(sample.position, scale(sample.normal, (halfWidth + offset) * sign));
-  };
-
+  const material = createCurbMaterial();
   for (const feature of features.filter((f) => f.type === "curb")) {
     const range = { sStart: feature.sStart, sEnd: feature.sEnd };
-    const sides = feature.side ? [feature.side] : (["left", "right"] as const);
-    for (const side of sides) {
-      const inner = (sample: TrackSample): Vec3 => add(edgeAt(sample, side, 0), vec3(0, MONACO_CURB_HEIGHT_M, 0));
-      const outer = (sample: TrackSample): Vec3 =>
-        add(edgeAt(sample, side, CURB_BAND.width), vec3(0, MONACO_CURB_HEIGHT_M, 0));
-      const geometry = buildStrip(track, inner, outer, range, MONACO_CURB_TILE_M);
-      group.add(markGround(new THREE.Mesh(geometry, material)));
+    for (const side of feature.side ? [feature.side] : (["left", "right"] as const)) {
+      group.add(markGround(new THREE.Mesh(buildCurbGeometry(track, side, range), material)));
     }
   }
   return group;

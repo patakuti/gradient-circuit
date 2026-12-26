@@ -20,10 +20,14 @@ import { Environment } from "./render/environment";
 import { RenderPipeline } from "./render/pipeline";
 import { QUALITY_PRESETS, qualityPreset, type QualityPreset } from "./render/quality";
 import { tunnelDepthAt, tunnelLightAt } from "./render/tunnelShade";
-import { buildVehicleMesh, VEHICLE_BOUNDS, WHEEL_RADIUS } from "./render/vehicleMesh";
+import { buildVehicleMesh, VEHICLE_BOUNDS, WHEEL_POSITIONS, WHEEL_RADIUS } from "./render/vehicleMesh";
 import { buildScenery } from "./render/scenery";
+import { computeRoadWear } from "./render/roadWear";
+import { buildOldTireMarks, TireTrails } from "./render/tireMarks";
+import { TireSmoke } from "./render/tireSmoke";
 import { maxSteerAngleAt, resetVehicle, stepVehicle, type VehicleInput, type VehicleState } from "./sim/vehicle";
 import { DEFAULT_VEHICLE_PARAMS, DEFAULT_SHIFT_PARAMS } from "./sim/vehicleParams";
+import { MIN_VISIBLE_SLIP, tireSlip } from "./sim/tireSlip";
 import { updateGear, INITIAL_GEAR } from "./sim/shiftModel";
 import { curbRollPivotX, smoothChassisRoll, smoothCurbRoll, targetChassisRoll, targetCurbRoll } from "./render/bodyRoll";
 import { computeAssist, cornerGripSpeed, type DriveMode } from "./sim/autopilot";
@@ -311,7 +315,12 @@ async function main() {
   const courseOption = COURSE_CATALOG.find((option) => option.id === COURSE_ID) ?? COURSE_CATALOG[0];
   const features = courseOption.features ?? [];
   const environment = new Environment(renderer, scene, camera, track, courseOption.atmosphere, MAX_FOV_DEG);
-  scene.add(buildTrackMesh(track, features));
+  const roadWear = computeRoadWear(track, DEFAULT_VEHICLE_PARAMS);
+  scene.add(buildTrackMesh(track, courseOption.kind, features, roadWear));
+  scene.add(buildOldTireMarks(track, roadWear));
+  const tireTrails = new TireTrails(track);
+  const tireSmoke = new TireSmoke();
+  scene.add(tireTrails.mesh, tireSmoke.mesh);
   // design 6.13.3/6.7 (P13 follow-up): the barrier is now drawn for every
   // course kind, at sim/surface.ts's barrierOffsetAt() -- for a permanent
   // circuit that's a full grass-width beyond the curb/grass/trees (render/
@@ -362,6 +371,7 @@ async function main() {
   function applyQuality(preset: QualityPreset): void {
     pipeline.setQuality(preset);
     environment.setQuality(preset);
+    tireSmoke.setCapacity(preset.smokePuffs);
   }
   applyQuality(loadQuality()); // after the whole scene is assembled (design 6.7.3)
   window.addEventListener("resize", () => {
@@ -581,6 +591,7 @@ async function main() {
   // and off many times a second, which should read as part throttle.
   let appliedThrottle = 0;
   let appliedBrake = 0;
+  let cornerSlip = 0; // lastGripExceeded, smoothed the same way, for smoke and tire marks (design 6.7.4)
   let lastLateralAccel = 0;
   // [rad] smoothed display-only rolls (design 6.8.2): chassis-only lean from
   // lateral G, and whole-car tilt from riding a curb.
@@ -602,6 +613,33 @@ async function main() {
   // design 6.16/P17: updated once per frame (not per fixed physics step,
   // design 6.4) since gear/RPM never feed back into physics.
   let currentGear = INITIAL_GEAR;
+
+  // design 6.7.4: smoke, dust and fresh tire marks. Display-only.
+  const wheelPosition = new THREE.Vector3();
+  const carVelocity = new THREE.Vector3();
+  function updateTireEffects(pose: VehiclePose, light: number, dt: number): void {
+    const slip = tireSlip(vehicle.speed, appliedThrottle, appliedBrake, cornerSlip, DEFAULT_VEHICLE_PARAMS);
+    tireTrails.update(vehicle.s, vehicle.lateralOffset, vehicle.yaw, slip, {
+      left: lastLeftKind === "asphalt",
+      right: lastRightKind === "asphalt",
+    });
+    tireSmoke.advance(dt);
+    carVelocity.set(pose.forward.x, pose.forward.y, pose.forward.z).multiplyScalar(vehicle.speed);
+    WHEEL_POSITIONS.forEach((wheel, i) => {
+      const onGrass = (wheel.x > 0 ? lastLeftKind : lastRightKind) === "grass";
+      const sliding = wheel.front ? slip.front : slip.rear;
+      const smoke = onGrass || sliding < MIN_VISIBLE_SLIP ? 0 : sliding;
+      const dust = onGrass ? Math.min(1, vehicle.speed / 25) : 0;
+      wheelPosition
+        .set(pose.position.x, pose.position.y, pose.position.z)
+        .addScaledVector(pose.forward as THREE.Vector3, wheel.z)
+        .addScaledVector(pose.right as THREE.Vector3, -wheel.x);
+      tireSmoke.emit(i, "smoke", smoke, wheelPosition, carVelocity, light, dt);
+      tireSmoke.emit(i, "dust", dust, wheelPosition, carVelocity, light, dt);
+      if (wheel.front) tireSmoke.emit(i, "spray", dust, wheelPosition, carVelocity, light, dt);
+      tireSmoke.emit(i, "clod", dust, wheelPosition, carVelocity, light, dt);
+    });
+  }
 
   function animate() {
     requestAnimationFrame(animate);
@@ -677,6 +715,7 @@ async function main() {
       appliedThrottle += (input.throttle - appliedThrottle) * APPLIED_INPUT_SMOOTHING;
       appliedBrake += (input.brake - appliedBrake) * APPLIED_INPUT_SMOOTHING;
       lastGripExceeded = result.gripExceeded;
+      cornerSlip += (Number(result.gripExceeded) - cornerSlip) * APPLIED_INPUT_SMOOTHING;
       lastLateralAccel = result.lateralAccel;
       lastSurfaceKind = surface.kind;
       lastLeftKind = surface.leftKind;
@@ -832,7 +871,9 @@ async function main() {
         : undefined,
     );
 
-    vehicleMesh.setSkyLight(tunnelLightAt(vehicle.s, features));
+    const light = tunnelLightAt(vehicle.s, features);
+    vehicleMesh.setSkyLight(light);
+    if (!paused) updateTireEffects(pose, light, frameDt);
     environment.update(tunnelDepth);
     pipeline.render(tunnelDepth, paused ? 0 : frameDt);
   }

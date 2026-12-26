@@ -33,13 +33,17 @@ export function buildStrip(
   const closed = range === undefined;
   const sStart = range?.sStart ?? 0;
   const sEnd = range?.sEnd ?? track.length;
-  const n = closed ? track.count : Math.max(2, Math.round((sEnd - sStart) / ds) + 1);
+  // A closed strip repeats its first row at the end, so `v` keeps counting up
+  // there instead of squeezing the whole lap's texture into the last segment.
+  const n = closed ? track.count + 1 : Math.max(2, Math.round((sEnd - sStart) / ds) + 1);
+  // ... and the tile is stretched to fit a whole number of times around the lap.
+  const tile = closed ? track.length / Math.max(1, Math.round(track.length / vTile)) : vTile;
 
   const positions = new Float32Array(n * 2 * 3);
   const uvs = new Float32Array(n * 2 * 2);
 
   for (let i = 0; i < n; i++) {
-    const s = closed ? i * ds : sStart + i * ds;
+    const s = sStart + i * ds;
     const sample = track.sampleAt(s);
     const bottom = bottomAt(sample);
     const top = topAt(sample);
@@ -53,7 +57,7 @@ export function buildStrip(
     positions[ti * 3 + 1] = top.y;
     positions[ti * 3 + 2] = top.z;
 
-    const v = s / vTile;
+    const v = s / tile;
     uvs[bi * 2] = 0;
     uvs[bi * 2 + 1] = v;
     uvs[ti * 2] = 1;
@@ -61,9 +65,8 @@ export function buildStrip(
   }
 
   const indices: number[] = [];
-  const segments = closed ? n : n - 1;
-  for (let i = 0; i < segments; i++) {
-    const j = (i + 1) % n;
+  for (let i = 0; i < n - 1; i++) {
+    const j = i + 1;
     const b0 = i * 2, t0 = i * 2 + 1, b1 = j * 2, t1 = j * 2 + 1;
     indices.push(b0, t0, b1);
     indices.push(t0, t1, b1);
@@ -74,7 +77,21 @@ export function buildStrip(
   geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
+  if (closed) weldLoopNormals(geometry);
   return geometry;
+}
+
+/** Gives a closed two-vertices-per-row strip's first and last rows (same place) one shared normal, hiding the joint. */
+export function weldLoopNormals(geometry: THREE.BufferGeometry): void {
+  const normal = geometry.getAttribute("normal");
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  for (const first of [0, 1]) {
+    const last = normal.count - 2 + first;
+    a.fromBufferAttribute(normal, first).add(b.fromBufferAttribute(normal, last)).normalize();
+    normal.setXYZ(first, a.x, a.y, a.z);
+    normal.setXYZ(last, a.x, a.y, a.z);
+  }
 }
 
 /**

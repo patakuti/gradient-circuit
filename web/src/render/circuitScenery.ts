@@ -7,19 +7,17 @@
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { add, scale, vec3 } from "../sim/vec";
+import { add, scale } from "../sim/vec";
 import type { Vec3 } from "../sim/vec";
 import type { Track, TrackSample } from "../sim/track";
 import { bandWidth } from "../sim/surface";
 import { buildStrip, createRng, markGround } from "./scenery";
-import { createCurbTexture } from "./textures";
+import { buildCurbGeometry, createCurbMaterial } from "./curb";
 
 // Widths come from sim/surface.ts's SURFACE_LAYOUT (P13 follow-up) instead
 // of being hardcoded here a second time, so the visible curb/grass and the
 // physical grip/wall bands sim/vehicle.ts uses can never drift apart.
 const CURB_WIDTH_M = bandWidth("circuit", "curb");
-const CURB_HEIGHT_M = 0.05;
-const CURB_TILE_M = 4; // stripe block length
 
 const GRASS_WIDTH_M = bandWidth("circuit", "grass");
 
@@ -64,14 +62,9 @@ export function buildCircuitScenery(track: Track): THREE.Group {
 function buildCurbs(track: Track): THREE.Group {
   const group = new THREE.Group();
   group.name = "curbs";
-  const texture = createCurbTexture();
-  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.7, side: THREE.DoubleSide });
-
+  const material = createCurbMaterial();
   for (const side of ["left", "right"] as const) {
-    const inner = (sample: TrackSample): Vec3 => add(edgeAt(sample, side, 0), vec3(0, CURB_HEIGHT_M, 0));
-    const outer = (sample: TrackSample): Vec3 => add(edgeAt(sample, side, CURB_WIDTH_M), vec3(0, CURB_HEIGHT_M, 0));
-    const geometry = buildStrip(track, inner, outer, undefined, CURB_TILE_M);
-    group.add(markGround(new THREE.Mesh(geometry, material)));
+    group.add(markGround(new THREE.Mesh(buildCurbGeometry(track, side), material)));
   }
   return group;
 }

@@ -34,7 +34,7 @@ const BRAKE_SOUND_MIN_SPEED = 3; // [m/s] (~11 km/h); brake sound fades to 0 bel
 // than steady noise, since a real curb is a row of raised stripes, not a
 // continuous surface. The LFO's period is tied to speed so the thump rate
 // matches how fast the stripes actually pass under the car; the 4 m period
-// matches render/circuitScenery.ts's CURB_TILE_M (kept as a separate
+// matches one red + one white block of render/curb.ts (kept as a separate
 // constant here -- design 6.1 keeps audio/ independent of render/, so this
 // is a second copy, not a shared import).
 const CURB_BUMP_PERIOD_M = 4;
