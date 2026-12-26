@@ -6,11 +6,12 @@
  */
 
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { add, scale, vec3 } from "../sim/vec";
 import type { Vec3 } from "../sim/vec";
 import type { Track, TrackSample } from "../sim/track";
 import { bandWidth } from "../sim/surface";
-import { buildStrip, createRng } from "./scenery";
+import { buildStrip, createRng, markGround } from "./scenery";
 import { createCurbTexture } from "./textures";
 
 // Widths come from sim/surface.ts's SURFACE_LAYOUT (P13 follow-up) instead
@@ -70,7 +71,7 @@ function buildCurbs(track: Track): THREE.Group {
     const inner = (sample: TrackSample): Vec3 => add(edgeAt(sample, side, 0), vec3(0, CURB_HEIGHT_M, 0));
     const outer = (sample: TrackSample): Vec3 => add(edgeAt(sample, side, CURB_WIDTH_M), vec3(0, CURB_HEIGHT_M, 0));
     const geometry = buildStrip(track, inner, outer, undefined, CURB_TILE_M);
-    group.add(new THREE.Mesh(geometry, material));
+    group.add(markGround(new THREE.Mesh(geometry, material)));
   }
   return group;
 }
@@ -84,22 +85,30 @@ function buildGrassVerge(track: Track): THREE.Group {
     const inner = (sample: TrackSample): Vec3 => edgeAt(sample, side, CURB_WIDTH_M);
     const outer = (sample: TrackSample): Vec3 => edgeAt(sample, side, CURB_WIDTH_M + GRASS_WIDTH_M);
     const geometry = buildStrip(track, inner, outer, undefined);
-    group.add(new THREE.Mesh(geometry, material));
+    group.add(markGround(new THREE.Mesh(geometry, material)));
   }
   return group;
 }
 
-function buildTrees(track: Track): THREE.Group {
-  const group = new THREE.Group();
-  group.name = "trees";
+/** Paints a whole part one color and gives every part the same attributes, so all trees can merge into one mesh. */
+function treePart(geometry: THREE.BufferGeometry, color: number, x: number, y: number, z: number): THREE.BufferGeometry {
+  const part = geometry.index ? geometry.toNonIndexed() : geometry;
+  part.deleteAttribute("uv");
+  part.translate(x, y, z);
+  const position = part.getAttribute("position");
+  const c = new THREE.Color(color);
+  const colors = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) c.toArray(colors, i * 3);
+  part.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  return part;
+}
+
+function buildTrees(track: Track): THREE.Mesh {
   const rng = createRng(3);
-  const trunkMaterials = TRUNK_COLOR_PALETTE.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 }));
-  const coniferMaterials = CONIFER_FOLIAGE_COLOR_PALETTE.map(
-    (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.9 }),
-  );
-  const broadleafMaterials = BROADLEAF_FOLIAGE_COLOR_PALETTE.map(
-    (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.95 }),
-  );
+  const pick = (palette: number[]): number => palette[Math.floor(rng() * palette.length)];
+  // Merged into one mesh (design 6.7.3): shadows redraw every caster once
+  // per cascade, so separate trunks/lobes would cost hundreds of draw calls.
+  const parts: THREE.BufferGeometry[] = [];
 
   for (let s = 0; s < track.length; s += TREE_SPACING_M) {
     const sample = track.sampleAt(s);
@@ -111,26 +120,33 @@ function buildTrees(track: Track): THREE.Group {
         TREE_FOLIAGE_MIN_RADIUS_M + rng() * (TREE_FOLIAGE_MAX_RADIUS_M - TREE_FOLIAGE_MIN_RADIUS_M);
       const base = edgeAt(sample, side, CURB_WIDTH_M + GRASS_WIDTH_M + TREE_BARRIER_CLEARANCE_M + foliageRadius);
 
-      const tree = new THREE.Group();
-      const trunkMaterial = trunkMaterials[Math.floor(rng() * trunkMaterials.length)];
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(TREE_TRUNK_RADIUS_M, TREE_TRUNK_RADIUS_M, trunkHeight),
-        trunkMaterial,
+      parts.push(
+        treePart(
+          new THREE.CylinderGeometry(TREE_TRUNK_RADIUS_M, TREE_TRUNK_RADIUS_M, trunkHeight, 8),
+          pick(TRUNK_COLOR_PALETTE),
+          base.x,
+          base.y + trunkHeight / 2,
+          base.z,
+        ),
       );
-      trunk.position.y = trunkHeight / 2;
-      tree.add(trunk);
 
       if (rng() < CONIFER_PROBABILITY) {
-        // Conifer (existing shape): a single cone.
-        const material = coniferMaterials[Math.floor(rng() * coniferMaterials.length)];
-        const foliage = new THREE.Mesh(new THREE.ConeGeometry(foliageRadius, foliageRadius * 1.8), material);
-        foliage.position.y = trunkHeight + (foliageRadius * 1.8) / 2;
-        tree.add(foliage);
+        // Conifer: a single cone.
+        const height = foliageRadius * 1.8;
+        parts.push(
+          treePart(
+            new THREE.ConeGeometry(foliageRadius, height, 12),
+            pick(CONIFER_FOLIAGE_COLOR_PALETTE),
+            base.x,
+            base.y + trunkHeight + height / 2,
+            base.z,
+          ),
+        );
       } else {
-        // Broadleaf (new): 2-3 overlapping low-poly spheres clumped around
-        // the canopy center, so the silhouette has irregular lobes instead
-        // of one perfect cone/sphere.
-        const material = broadleafMaterials[Math.floor(rng() * broadleafMaterials.length)];
+        // Broadleaf: 2-3 overlapping low-poly spheres clumped around the
+        // canopy center, so the silhouette has irregular lobes instead of
+        // one perfect cone/sphere.
+        const color = pick(BROADLEAF_FOLIAGE_COLOR_PALETTE);
         const lobeCount =
           BROADLEAF_LOBE_COUNT_MIN + Math.floor(rng() * (BROADLEAF_LOBE_COUNT_MAX - BROADLEAF_LOBE_COUNT_MIN + 1));
         const canopyCenterY = trunkHeight + foliageRadius * 0.7;
@@ -138,19 +154,23 @@ function buildTrees(track: Track): THREE.Group {
           const lobeRadius = foliageRadius * (0.6 + rng() * 0.4);
           const angle = rng() * Math.PI * 2;
           const lobeOffset = foliageRadius * 0.35;
-          const lobe = new THREE.Mesh(new THREE.IcosahedronGeometry(lobeRadius, 0), material);
-          lobe.position.set(
-            Math.cos(angle) * lobeOffset,
-            canopyCenterY + (rng() - 0.5) * foliageRadius * 0.3,
-            Math.sin(angle) * lobeOffset,
+          parts.push(
+            treePart(
+              new THREE.IcosahedronGeometry(lobeRadius, 1),
+              color,
+              base.x + Math.cos(angle) * lobeOffset,
+              base.y + canopyCenterY + (rng() - 0.5) * foliageRadius * 0.3,
+              base.z + Math.sin(angle) * lobeOffset,
+            ),
           );
-          tree.add(lobe);
         }
       }
-
-      tree.position.set(base.x, base.y, base.z);
-      group.add(tree);
     }
   }
-  return group;
+  const trees = new THREE.Mesh(
+    mergeGeometries(parts),
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
+  );
+  trees.name = "trees";
+  return trees;
 }

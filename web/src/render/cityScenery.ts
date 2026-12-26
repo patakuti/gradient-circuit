@@ -9,13 +9,15 @@
  */
 
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { add, scale, lerp, vec3 } from "../sim/vec";
 import type { Vec3 } from "../sim/vec";
 import type { Track, TrackSample } from "../sim/track";
 import type { CourseFeature } from "../course/catalog";
 import { CURB_BAND, barrierOffsetAt } from "../sim/surface";
-import { buildStrip, createRng } from "./scenery";
-import { createCurbTexture, createWindowTexture } from "./textures";
+import { buildStrip, createRng, markGround } from "./scenery";
+import { createCurbTexture, createWaterNormalTexture, createWindowTextures } from "./textures";
+import { shadeStrip } from "./tunnelShade";
 
 const BUILDING_SPACING_M = 22;
 const BUILDING_SETBACK_M = 3.0; // clear of the road edge/barrier
@@ -123,6 +125,7 @@ const TUNNEL_LIGHT_HALF_WIDTH_M = 0.4;
 
 const HARBOR_EDGE_MARGIN_M = 1.5;
 const HARBOR_WATER_WIDTH_M = 45;
+const WATER_TILE_M = 7; // wave texture repeat
 const BOAT_SPACING_M = 55;
 const BOAT_SKIP_PROBABILITY = 0.25;
 
@@ -275,7 +278,7 @@ function buildStreetGround(track: Track, features: CourseFeature[], groundY: num
   const group = new THREE.Group();
   group.name = "streetGround";
   const curbFeatures = features.filter((f) => f.type === "curb");
-  const material = new THREE.MeshStandardMaterial({ color: STREET_GROUND_COLOR, roughness: 1.0, side: THREE.DoubleSide });
+  const material = new THREE.MeshStandardMaterial({ color: STREET_GROUND_COLOR, roughness: 1.0, side: THREE.DoubleSide, vertexColors: true });
 
   const inCurbZone = (s: number, side: "left" | "right"): boolean =>
     curbFeatures.some((f) => (f.side === undefined || f.side === side) && inRange(s, f));
@@ -332,8 +335,8 @@ function buildStreetGround(track: Track, features: CourseFeature[], groundY: num
       const taper = taperFalloff(tightness);
       return { x: point.x, y: sample.position.y + (groundY - sample.position.y) * taper, z: point.z };
     };
-    const geometry = buildStrip(track, innerEdge, outerEdge);
-    group.add(new THREE.Mesh(geometry, material));
+    const geometry = shadeStrip(buildStrip(track, innerEdge, outerEdge), track, features);
+    group.add(markGround(new THREE.Mesh(geometry, material)));
   }
   return group;
 }
@@ -365,7 +368,7 @@ function buildMonacoCurbs(track: Track, features: CourseFeature[]): THREE.Group 
       const outer = (sample: TrackSample): Vec3 =>
         add(edgeAt(sample, side, CURB_BAND.width), vec3(0, MONACO_CURB_HEIGHT_M, 0));
       const geometry = buildStrip(track, inner, outer, range, MONACO_CURB_TILE_M);
-      group.add(new THREE.Mesh(geometry, material));
+      group.add(markGround(new THREE.Mesh(geometry, material)));
     }
   }
   return group;
@@ -380,8 +383,8 @@ function buildBuildings(
   const group = new THREE.Group();
   group.name = "buildings";
   const rng = createRng(1);
-  const windowTexture = createWindowTexture();
-  const roofAccentMaterial = new THREE.MeshStandardMaterial({ color: ROOF_ACCENT_COLOR, roughness: 0.8 });
+  const wallGeometries: THREE.BufferGeometry[] = [];
+  const roofGeometries: THREE.BufferGeometry[] = [];
   const noBuildingZones = features.filter((f) => f.type === "noBuilding");
 
   for (let s = 0; s < track.length; s += BUILDING_SPACING_M) {
@@ -435,29 +438,61 @@ function buildBuildings(
       // had keeps this check specific to the taper's own effect.
       if (offset > shelfReach) continue;
 
-      const texture = windowTexture.clone();
-      texture.repeat.set(width / BUILDING_TEXTURE_UNIT_M, height / BUILDING_TEXTURE_UNIT_M);
-      const material = new THREE.MeshStandardMaterial({
-        map: texture,
-        color: BUILDING_PALETTE[Math.floor(rng() * BUILDING_PALETTE.length)],
-        roughness: 0.85,
-      });
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
-      mesh.position.set(base.x, base.y + height / 2, base.z);
-      group.add(mesh);
+      const wallColor = new THREE.Color(BUILDING_PALETTE[Math.floor(rng() * BUILDING_PALETTE.length)]);
+      const walls = new THREE.BoxGeometry(width, height, depth);
+      bakeFacade(walls, wallColor, width / BUILDING_TEXTURE_UNIT_M, height / BUILDING_TEXTURE_UNIT_M);
+      walls.translate(base.x, base.y + height / 2, base.z);
+      wallGeometries.push(walls);
 
       // Roof-edge accent (design 6.12.1): a slightly larger, thin box
       // capping the roof, so the silhouette reads as a building with a
       // rooftop rather than a plain unadorned box.
-      const roofAccent = new THREE.Mesh(
-        new THREE.BoxGeometry(width * 1.04, ROOF_ACCENT_HEIGHT_M, depth * 1.04),
-        roofAccentMaterial,
-      );
-      roofAccent.position.set(base.x, base.y + height + ROOF_ACCENT_HEIGHT_M / 2, base.z);
-      group.add(roofAccent);
+      const roofAccent = new THREE.BoxGeometry(width * 1.04, ROOF_ACCENT_HEIGHT_M, depth * 1.04);
+      roofAccent.translate(base.x, base.y + height + ROOF_ACCENT_HEIGHT_M / 2, base.z);
+      roofGeometries.push(roofAccent);
     }
   }
+  if (wallGeometries.length === 0) return group;
+
+  // One mesh for all walls and one for all roofs (design 6.7.3): shadows
+  // redraw every caster once per cascade, so per-building meshes would cost
+  // hundreds of extra draw calls.
+  const { map, surfaceMap } = createWindowTextures();
+  const walls = new THREE.Mesh(
+    mergeGeometries(wallGeometries),
+    new THREE.MeshStandardMaterial({
+      map,
+      roughnessMap: surfaceMap, // glass is smooth and reflects the sky, walls are matte
+      metalnessMap: surfaceMap,
+      roughness: 1.0,
+      metalness: 1.0,
+      vertexColors: true,
+    }),
+  );
+  const roofs = new THREE.Mesh(
+    mergeGeometries(roofGeometries),
+    new THREE.MeshStandardMaterial({ color: ROOF_ACCENT_COLOR, roughness: 0.8 }),
+  );
+  group.add(walls, roofs);
   return group;
+}
+
+const FACADE_BASE_SHADE = 0.72; // street level sees less sky than the roof line
+
+/**
+ * Bakes what used to be per-building material state into the geometry: the
+ * wall color (darker toward the ground) and the window-grid repeat.
+ */
+function bakeFacade(geometry: THREE.BufferGeometry, color: THREE.Color, repeatU: number, repeatV: number): void {
+  const uv = geometry.getAttribute("uv");
+  const colors = new Float32Array(uv.count * 3);
+  for (let i = 0; i < uv.count; i++) {
+    const shade = THREE.MathUtils.lerp(FACADE_BASE_SHADE, 1, uv.getY(i));
+    color.toArray(colors, i * 3);
+    for (let c = 0; c < 3; c++) colors[i * 3 + c] *= shade;
+    uv.setXY(i, uv.getX(i) * repeatU, uv.getY(i) * repeatV);
+  }
+  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 }
 
 function buildTunnel(track: Track, feature: CourseFeature): THREE.Group {
@@ -469,11 +504,12 @@ function buildTunnel(track: Track, feature: CourseFeature): THREE.Group {
     color: 0x54595e,
     roughness: 0.9,
     side: THREE.DoubleSide,
+    vertexColors: true, // tunnel darkness (design 6.7.3)
   });
   const lightMaterial = new THREE.MeshStandardMaterial({
     color: 0x8a8560,
     emissive: 0xdcd090,
-    emissiveIntensity: 0.6,
+    emissiveIntensity: 3.0,
     side: THREE.DoubleSide,
   });
 
@@ -488,9 +524,9 @@ function buildTunnel(track: Track, feature: CourseFeature): THREE.Group {
   const lightOuter = (sample: TrackSample): Vec3 =>
     add(sample.position, add(scale(sample.normal, TUNNEL_LIGHT_HALF_WIDTH_M), vec3(0, TUNNEL_CEILING_HEIGHT_M - 0.03, 0)));
 
-  group.add(new THREE.Mesh(buildStrip(track, leftEdge, leftTop, range), wallMaterial));
-  group.add(new THREE.Mesh(buildStrip(track, rightEdge, rightTop, range), wallMaterial));
-  group.add(new THREE.Mesh(buildStrip(track, leftTop, rightTop, range), wallMaterial));
+  for (const [from, to] of [[leftEdge, leftTop], [rightEdge, rightTop], [leftTop, rightTop]]) {
+    group.add(new THREE.Mesh(shadeStrip(buildStrip(track, from, to, range), track, [feature], range.sStart), wallMaterial));
+  }
   group.add(new THREE.Mesh(buildStrip(track, lightInner, lightOuter, range), lightMaterial));
   return group;
 }
@@ -502,10 +538,15 @@ function buildHarbor(track: Track, feature: CourseFeature): THREE.Group {
   const side = feature.side ?? "right";
   const sign = side === "left" ? 1 : -1;
 
+  // u spans the strip's 45 m width, v is s / WATER_TILE_M (buildStrip).
+  const normalMap = createWaterNormalTexture();
+  normalMap.repeat.set(HARBOR_WATER_WIDTH_M / WATER_TILE_M, 1);
   const waterMaterial = new THREE.MeshStandardMaterial({
-    color: 0x1b4f6b,
-    roughness: 0.3,
-    metalness: 0.1,
+    color: 0x0d3a52,
+    roughness: 0.12, // near-mirror: most of the water's look is the reflected sky
+    metalness: 0.0,
+    normalMap,
+    normalScale: new THREE.Vector2(0.18, 0.18),
     side: THREE.DoubleSide,
   });
 
@@ -521,7 +562,7 @@ function buildHarbor(track: Track, feature: CourseFeature): THREE.Group {
     );
   };
 
-  group.add(new THREE.Mesh(buildStrip(track, innerEdge, outerEdge, range), waterMaterial));
+  group.add(markGround(new THREE.Mesh(buildStrip(track, innerEdge, outerEdge, range, WATER_TILE_M), waterMaterial)));
   group.add(buildBoats(track, feature, innerEdge, outerEdge));
   return group;
 }

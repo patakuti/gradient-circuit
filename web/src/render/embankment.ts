@@ -15,7 +15,7 @@ import { add, scale } from "../sim/vec";
 import type { CourseFeature, CourseKind } from "../course/catalog";
 import { barrierOffsetAt } from "../sim/surface";
 import type { Track, TrackSample } from "../sim/track";
-import { buildStrip } from "./scenery";
+import { buildStrip, enableShadows } from "./scenery";
 import { GROUND_COLOR } from "./environment";
 import { EMBANKMENT_WALL_COLOR_STREET, groundShelfOffset } from "./cityScenery";
 import { createTerrainSampler, TERRAIN_COLOR } from "./terrain";
@@ -419,7 +419,9 @@ export function buildEmbankment(
   // "avoid a visible seam" comments above.
   const terrainMaterial = new THREE.MeshStandardMaterial({ color: TERRAIN_COLOR, roughness: 1.0, side: THREE.DoubleSide });
 
-  return courseKind === "street"
+  const group = courseKind === "street"
     ? buildStreetEmbankment(track, courseKind, features, groundY, wallMaterial, terrainMaterial)
     : buildCircuitEmbankment(track, courseKind, features, groundY, wallMaterial);
+  enableShadows(group);
+  return group;
 }

@@ -38,6 +38,11 @@ export interface CourseOption {
   label: string;
 }
 
+export interface QualityOption {
+  id: string;
+  label: string;
+}
+
 export interface ThrottleBrakeSchemeOption {
   id: string;
   label: string;
@@ -75,6 +80,9 @@ export function createControls(
   courseOptions: CourseOption[],
   activeCourseId: string,
   onCourseSelect: (id: string) => void,
+  qualityOptions: QualityOption[],
+  activeQualityId: string,
+  onQualitySelect: (id: string) => void,
   initialMuted: boolean,
   onMuteToggle: (muted: boolean) => void,
   androidControls: AndroidControlsConfig | null,
@@ -196,6 +204,22 @@ export function createControls(
   courseSelect.addEventListener("change", () => onCourseSelect(courseSelect.value));
   courseRow.appendChild(courseSelect);
   root.appendChild(courseRow);
+
+  // Graphics quality (design 6.7.3): applied live, the drive carries on.
+  const qualityRow = document.createElement("label");
+  qualityRow.style.cssText = "display:flex;align-items:center;gap:8px;";
+  qualityRow.textContent = "graphics";
+  const qualitySelect = document.createElement("select");
+  for (const option of qualityOptions) {
+    const el = document.createElement("option");
+    el.value = option.id;
+    el.textContent = option.label;
+    if (option.id === activeQualityId) el.selected = true;
+    qualitySelect.appendChild(el);
+  }
+  qualitySelect.addEventListener("change", () => onQualitySelect(qualitySelect.value));
+  qualityRow.appendChild(qualitySelect);
+  root.appendChild(qualityRow);
 
   let muted = initialMuted;
   const muteButton = document.createElement("button");

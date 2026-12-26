@@ -250,6 +250,7 @@ export function buildTerrain(
 
   const material = new THREE.MeshStandardMaterial({ color: TERRAIN_COLOR, roughness: 1.0 });
   const mesh = new THREE.Mesh(geometry, material);
+  mesh.receiveShadow = true;
   mesh.name = "terrain";
   return mesh;
 }

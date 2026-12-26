@@ -9,11 +9,13 @@
 
 import * as THREE from "three";
 import type { Track } from "../sim/track";
+import type { CourseFeature } from "../course/catalog";
+import { shadeStrip } from "./tunnelShade";
 import { createAsphaltTexture } from "./textures";
 
 const TEXTURE_TILE_LENGTH_M = 10.0; // design 6.7: v = s / 10.0
 
-export function buildTrackMesh(track: Track): THREE.Mesh {
+export function buildTrackMesh(track: Track, features: CourseFeature[]): THREE.Mesh {
   const n = track.count;
   const positions = new Float32Array(n * 2 * 3);
   const uvs = new Float32Array(n * 2 * 2);
@@ -64,17 +66,21 @@ export function buildTrackMesh(track: Track): THREE.Mesh {
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
+  shadeStrip(geometry, track, features);
   geometry.computeVertexNormals(); // area-weighted average, per design 6.7
 
   const texture = createAsphaltTexture();
   texture.repeat.set(1, 1);
   const material = new THREE.MeshStandardMaterial({
     map: texture,
+    vertexColors: true, // tunnel darkness (design 6.7.3)
     roughness: 0.9,
     metalness: 0.0,
   });
 
   const mesh = new THREE.Mesh(geometry, material);
+  mesh.castShadow = true; // the crossover bridge shades the road beneath it
+  mesh.receiveShadow = true;
   mesh.name = "trackSurface";
   return mesh;
 }
