@@ -8,6 +8,8 @@
  * committed, not produced at runtime.
  */
 
+import { SUZUKA_FACILITIES, type CircuitFacilities } from "./facilities";
+
 export type CourseKind = "street" | "circuit";
 
 /**
@@ -50,6 +52,8 @@ export interface CourseOption {
   label: string;
   kind: CourseKind;
   features?: CourseFeature[];
+  /** Trackside facilities; `kind: "circuit"` only (design 6.7.5). */
+  facilities?: CircuitFacilities;
   atmosphere: CourseAtmosphere;
 }
 
@@ -166,8 +170,9 @@ export const COURSE_CATALOG: CourseOption[] = [
       horizonColor: 0xc3d5e2,
       glowColor: 0xffe0b0,
       cloudCover: 0.6,
-      groundBounceColor: 0x55603f,
+      groundBounceColor: 0x5b5c4e,
     },
+    facilities: SUZUKA_FACILITIES,
   },
 ];
 

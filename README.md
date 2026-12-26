@@ -80,17 +80,17 @@ Cornering grip limits vary with speed (`min(a0 + k*v^2, a_cap)`). The coefficien
 
 In Auto mode, the target speed is the lesser of the course's fastest clean lap's real speed profile and the grip-limit speed above — the goal is to trace an actual driver's pace, based on reference speed data bundled in `course/*.json` rather than guesswork. Which driver/lap was used is shown in the `?debug=1` debug overlay (reference/target).
 
-Procedurally generated scenery (no external 3D assets) surrounds the track, styled to match each course's character: Monaco has buildings, a tunnel section, a harbor section (water and yachts), and curb ribbons at the specific corners listed above; Suzuka has curbs (the full way around), grass, and trees. Monaco's buildings use a palette of pale tones (cream, ochre, terracotta, soft pink, etc.) evoking a Mediterranean streetscape, and Suzuka's trees mix broadleaf-style (rounded canopies) and conifer-style (cones). Monaco also keeps the course's right side free of buildings from Anthony Noghes (T18/19) through to Massenet (T3) — the start/finish straight, Sainte Devote, and the Beau Rivage climb.
+Procedurally generated scenery (no external 3D assets) surrounds the track, styled to match each course's character: Monaco has buildings, a tunnel section, a harbor section (water and yachts), and curb ribbons at the specific corners listed above; Suzuka lies in rolling, wooded countryside with cherry trees in bloom, and has curbs (the full way around), guardrails, tire barriers and catch fences, packed grandstands, a pit building, braking markers, marshal posts, a Ferris wheel, and a proper bridge where the figure-eight crosses itself. Placement is inspired by the real circuit, not a reconstruction, and every sponsor on the signboards is made up. Monaco's buildings use a palette of pale tones (cream, ochre, terracotta, soft pink, etc.) evoking a Mediterranean streetscape. Monaco also keeps the course's right side free of buildings from Anthony Noghes (T18/19) through to Massenet (T3) — the start/finish straight, Sainte Devote, and the Beau Rivage climb.
 
 The road surface is computed per pixel: asphalt grain, paving joints, repairs (plus tar-filled cracks and manhole covers in Monaco), painted edge lines, and a start/finish line with grid slots (standard F1 spacing, not a copy of the real markings). A rubbered line follows the real racing line and is darkest where the reference lap brakes, corners and accelerates hardest; old tire marks lie in the braking zones and slow-corner exits. Braking, cornering or launching beyond the available grip makes your own tires smoke and leaves marks, and driving on grass kicks up dust and bits of turf. This is visual only and doesn't affect handling. Auto mode brakes within the grip limit, so to see a lock-up, brake hard down to low speed in Manual or Assist.
 
 The sky (gradient, sun, clouds), sunlight, shadows and reflections are also generated in code, with a light setup per course. Inside Monaco's tunnel it gets darker and the exposure adapts as you enter and leave. The "graphics" dropdown sets the quality and can be changed while driving; the choice is remembered:
 
-| Graphics | Shadows | Bloom and motion blur | Tire smoke |
-|---|---|---|---|
-| Low (default on touch devices) | Contact shadow under the car only | No | Sparse |
-| Medium | Sun shadows up to 120 m | No | Medium |
-| High (default on desktop) | Finer sun shadows up to 260 m | Yes | Dense |
+| Graphics | Shadows | Bloom and motion blur | Tire smoke | Trees (Suzuka) |
+|---|---|---|---|---|
+| Low (default on touch devices) | Contact shadow under the car only | No | Sparse | 50% |
+| Medium | Sun shadows up to 120 m | No | Medium | 80% |
+| High (default on desktop) | Finer sun shadows up to 260 m | Yes | Dense | 100% |
 
 With `?debug=1`, adding `&s=<meters>` starts the drive at that distance along the course.
 

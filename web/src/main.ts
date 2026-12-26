@@ -14,14 +14,14 @@ import { loadCourse } from "./course/loader";
 import { Track } from "./sim/track";
 import { buildTrackMesh } from "./render/trackMesh";
 import { buildBarriers } from "./render/barrier";
-import { buildEmbankment, computeCircuitFenceAnchors } from "./render/embankment";
+import { buildEmbankment } from "./render/embankment";
 import { buildTerrain } from "./render/terrain";
 import { Environment } from "./render/environment";
 import { RenderPipeline } from "./render/pipeline";
 import { QUALITY_PRESETS, qualityPreset, type QualityPreset } from "./render/quality";
 import { tunnelDepthAt, tunnelLightAt } from "./render/tunnelShade";
 import { buildVehicleMesh, VEHICLE_BOUNDS, WHEEL_POSITIONS, WHEEL_RADIUS } from "./render/vehicleMesh";
-import { buildScenery } from "./render/scenery";
+import { buildScenery, setFoliageDensity } from "./render/scenery";
 import { computeRoadWear } from "./render/roadWear";
 import { buildOldTireMarks, TireTrails } from "./render/tireMarks";
 import { TireSmoke } from "./render/tireSmoke";
@@ -321,39 +321,18 @@ async function main() {
   const tireTrails = new TireTrails(track);
   const tireSmoke = new TireSmoke();
   scene.add(tireTrails.mesh, tireSmoke.mesh);
-  // design 6.13.3/6.7 (P13 follow-up): the barrier is now drawn for every
-  // course kind, at sim/surface.ts's barrierOffsetAt() -- for a permanent
-  // circuit that's a full grass-width beyond the curb/grass/trees (render/
-  // circuitScenery.ts), not right next to them, so it reads as a distant
-  // boundary rather than the redundant grey wall P11 removed.
-  scene.add(buildBarriers(track, courseOption.kind, courseOption.features));
-  // design 6.7.1 (P28): closes the gap between the barrier line and the
-  // flat ground plane on courses with real elevation change (Monaco),
-  // which otherwise left buildings looking like they float and the ground
-  // beside curbs/walls see-through.
-  scene.add(buildEmbankment(track, courseOption.kind, courseOption.features ?? [], environment.groundY));
-  // design 6.7.2 (P29): a world-space heightfield backing locations that
-  // are close in world space but far apart along s (Monaco's hairpin
-  // fold-back, the harbor's far shore) -- the s-parameterized embankment
-  // above can't reach those. Implemented since P29 but left unwired
-  // pending a decision on its visual trade-offs (see that commit); now
-  // wired in per user request (P30 second follow-up).
-  //
-  // On a circuit course (Suzuka), also feed in the barrier-line anchor
-  // points (design 6.7.1, P30 eighth follow-up) that pull this heightfield
-  // up to touch the barrier directly outside the crossover zones
-  // buildEmbankment() above already covers with its own ribbon -- a no-op
-  // ([]) on a street course (Monaco), which keeps its own separate
-  // ground-shelf-edge ribbon instead.
-  scene.add(
-    buildTerrain(
-      track,
-      environment.groundY,
-      courseOption.features ?? [],
-      computeCircuitFenceAnchors(track, courseOption.kind, courseOption.features ?? [], environment.groundY),
-    ),
-  );
-  scene.add(buildScenery(track, courseOption, environment.groundY));
+  if (courseOption.kind === "street") {
+    scene.add(buildBarriers(track, features));
+    // design 6.7.1 (P28): closes the gap between the edge of the street and
+    // the ground below on Monaco's hillsides.
+    scene.add(buildEmbankment(track, features, environment.groundY));
+    // design 6.7.2 (P29): backs places that are close in world space but far
+    // apart along s, which the embankment above can't reach.
+    scene.add(buildTerrain(track, environment.groundY, features));
+  }
+  // A permanent circuit brings its own land and barriers (design 6.7.5).
+  const scenery = buildScenery(renderer, track, courseOption, environment.groundY);
+  scene.add(scenery);
   const vehicleMesh = buildVehicleMesh(environment.envMap);
   scene.add(vehicleMesh.group);
 
@@ -372,6 +351,7 @@ async function main() {
     pipeline.setQuality(preset);
     environment.setQuality(preset);
     tireSmoke.setCapacity(preset.smokePuffs);
+    setFoliageDensity(scenery, preset.foliage);
   }
   applyQuality(loadQuality()); // after the whole scene is assembled (design 6.7.3)
   window.addEventListener("resize", () => {
