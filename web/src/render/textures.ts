@@ -224,6 +224,119 @@ export function createCurbTexture(): THREE.CanvasTexture {
   return texture;
 }
 
+/** Red and white pairs per tile of createStreetCurbTexture(). */
+export const STREET_CURB_PAIRS = 4;
+
+/**
+ * Paint on a street curb, render/streetCurbs.ts: rough stone showing through
+ * where cars rub it off, tire marks along it, dirt in both edges. u runs from
+ * the road outward, v along the curb. `redShare` = how much of it is red.
+ */
+export function createStreetCurbTexture(redShare: number): THREE.CanvasTexture {
+  const width = 256;
+  const height = 2048;
+  const { canvas, ctx } = newCanvas(width, height);
+  const pair = height / STREET_CURB_PAIRS;
+  for (let i = 0; i < STREET_CURB_PAIRS; i++) {
+    const v = 214 + Math.random() * 14;
+    ctx.fillStyle = `rgb(${v}, ${v * 0.99}, ${v * 0.955})`;
+    ctx.fillRect(0, i * pair, width, pair);
+    ctx.fillStyle = `rgb(${178 + Math.random() * 16}, ${32 + Math.random() * 10}, ${40 + Math.random() * 8})`;
+    ctx.fillRect(0, i * pair, width, pair * redShare);
+  }
+
+  // Marks of single tires, running along the curb at a slight angle.
+  for (let i = 0; i < 60; i++) {
+    ctx.strokeStyle = `rgba(24, 23, 23, ${0.05 + Math.random() * 0.14})`;
+    ctx.lineWidth = 2 + Math.random() * 16;
+    const x = Math.random() ** 1.5 * width;
+    const y = Math.random() * height;
+    const length = 150 + Math.random() * 700;
+    const drift = (Math.random() - 0.5) * 60;
+    for (const wrapped of [y, y - height]) {
+      ctx.beginPath();
+      ctx.moveTo(x, wrapped);
+      ctx.quadraticCurveTo(x + drift, wrapped + length / 2, x + drift * 0.6, wrapped + length);
+      ctx.stroke();
+    }
+  }
+
+  const size = 256;
+  const blotches = normalized(tileableNoise(size, 4, 4));
+  const grain = normalized(tileableNoise(size, 48, 2));
+  const image = ctx.getImageData(0, 0, width, height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const n = (y % size) * size + x;
+      const u = x / width;
+      // Worn through to the grey underneath, mostly where wheels run.
+      const bare = THREE.MathUtils.smoothstep(blotches[n] * 0.6 + grain[n] * 0.55 - 0.2 * u, 0.66, 0.86) * 0.5;
+      const dirt = 0.55 * Math.exp(-u / 0.035) + 0.4 * Math.exp(-(1 - u) / 0.05);
+      const shade = (0.84 + 0.22 * grain[n]) * (1 - dirt);
+      const at = (y * width + x) * 4;
+      for (let c = 0; c < 3; c++) image.data[at + c] = (image.data[at + c] * (1 - bare) + 112 * bare) * shade;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  return stripTexture(canvas);
+}
+
+/** Fine asphalt behind street curbs, light grey to be tinted by the material. */
+export function createCurbGroundTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const { canvas, ctx } = newCanvas(size, size);
+  const blotches = normalized(tileableNoise(size, 3, 4));
+  const image = ctx.createImageData(size, size);
+  for (let i = 0; i < size * size; i++) {
+    const v = 255 * (0.72 + 0.18 * blotches[i]) * (0.82 + 0.3 * Math.random());
+    image.data.set([v, v, v, 255], i * 4);
+  }
+  ctx.putImageData(image, 0, 0);
+  const texture = stripTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  return texture;
+}
+
+/** Chipped, scraped paint on a sausage curb. u across, v along. */
+export function createHumpTexture(color: string): THREE.CanvasTexture {
+  const size = 256;
+  const { canvas, ctx } = newCanvas(size, size);
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 46; i++) {
+    ctx.fillStyle = `rgba(26, 24, 22, ${0.06 + Math.random() * 0.2})`;
+    ctx.fillRect(Math.random() * size * 0.7, Math.random() * size, 1 + Math.random() * 5, 10 + Math.random() * 70);
+  }
+  const noise = normalized(tileableNoise(size, 6, 4));
+  const image = ctx.getImageData(0, 0, size, size);
+  for (let i = 0; i < size * size; i++) {
+    const u = (i % size) / size;
+    const dirt = 0.5 * Math.exp(-u / 0.05) + 0.5 * Math.exp(-(1 - u) / 0.05);
+    const shade = (0.8 + 0.28 * noise[i]) * (1 - dirt);
+    for (let c = 0; c < 3; c++) image.data[i * 4 + c] *= shade;
+  }
+  ctx.putImageData(image, 0, 0);
+  return stripTexture(canvas);
+}
+
+function newCanvas(width: number, height: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("2D canvas context unavailable");
+  return { canvas, ctx };
+}
+
+/** Repeats along v only. */
+function stripTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
 /** Streaky rubber left by one tire (white; alpha = coverage). u across, v along. */
 export function createTireMarkTexture(): THREE.DataTexture {
   const size = 128;

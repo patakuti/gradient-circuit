@@ -8,7 +8,8 @@
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import type { CourseFeature, CourseKind } from "../course/catalog";
+import type { CourseKind } from "../course/catalog";
+import type { StreetCurb } from "../course/curbs";
 import type { Side, SideRange } from "../course/facilities";
 import { barrierOffsetAt } from "../sim/surface";
 import type { Track, TrackSample } from "../sim/track";
@@ -22,15 +23,13 @@ export class Roadside implements TrackLine {
   readonly length: number;
   readonly count: number;
   readonly ds: number;
-  private readonly curbs: CourseFeature[];
 
   constructor(
     private readonly track: Track,
     private readonly kind: CourseKind,
-    features: CourseFeature[] = [],
+    private readonly curbs: StreetCurb[] = [],
   ) {
     ({ length: this.length, count: this.count, ds: this.ds } = track);
-    this.curbs = features.filter((feature) => feature.type === "curb");
   }
 
   sampleAt(s: number): TrackSample {

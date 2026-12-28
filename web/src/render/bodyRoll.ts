@@ -18,7 +18,8 @@ const DEG = Math.PI / 180;
 // Feel-tuned placeholders, adjusted by real-play confirmation (design 6.8.2).
 const ROLL_PER_G = 0.7 * DEG; // [rad/g] lean toward the outside of the turn
 const MAX_CHASSIS_ROLL = 5 * DEG; // [rad] cap on the lateral-G lean
-const CURB_ROLL = 3 * DEG; // [rad] lift on the side that's on the curb
+const CURB_ROLL_PER_M = (3 * DEG) / 0.05; // [rad/m] lift on the side that's on a curb this much higher (exaggerated: it has to show)
+const MAX_CURB_ROLL = 4.5 * DEG; // [rad] sausage curbs
 const CURB_ROLL_TIME_CONSTANT_S = 0.1; // [s] keeps the angle from jumping on curb entry/exit
 // [s] slower than the curb roll, like a real suspension: filters the few-Hz
 // lateral-G ripple the autopilot picks up from ~5 mm wiggles in the course
@@ -38,13 +39,14 @@ export function targetChassisRoll(lateralAccel: number): number {
 
 /**
  * Whole-car tilt from riding a curb.
- * @param leftOnCurb whether the left-hand wheels are on a curb band
- * @param rightOnCurb whether the right-hand wheels are on a curb band
+ * @param leftHeight [m] how far the left-hand wheels are lifted above the road
+ * @param rightHeight [m] the same for the right-hand wheels
  */
-export function targetCurbRoll(leftOnCurb: boolean, rightOnCurb: boolean): number {
+export function targetCurbRoll(leftHeight: number, rightHeight: number): number {
   // Wheels riding up on a curb lift that side: left = +roll, right = -roll
-  // (both sides on curbs cancel out).
-  return ((leftOnCurb ? 1 : 0) - (rightOnCurb ? 1 : 0)) * CURB_ROLL;
+  // (both sides equally high cancel out).
+  const roll = (leftHeight - rightHeight) * CURB_ROLL_PER_M;
+  return Math.min(MAX_CURB_ROLL, Math.max(-MAX_CURB_ROLL, roll));
 }
 
 /**

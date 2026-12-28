@@ -95,13 +95,14 @@ export function createStoneWallTextures(): { map: THREE.CanvasTexture; normalMap
   return { map: colorTexture(ctx, true), normalMap: createDataTexture(bumps(height, size), size) };
 }
 
-/** Plastic barrier blocks strapped together; one tile is 6 m (four blocks) along v. */
+/** Plastic barrier blocks strapped together, grey with a red one now and then; one tile is 12 m (eight blocks) along v. */
 export function createSoftBarrierTexture(): THREE.CanvasTexture {
-  const [w, h] = [256, 1024];
+  const [w, h] = [256, 2048];
+  const blocks = ["#7d8286", "#767b7f", "#83888b", "#787d81", "#7f8487", "#b3262e", "#7a7f83", "#81868a"];
   const ctx = canvas2d(w, h);
-  const block = h / 4;
-  for (let i = 0; i < 4; i++) {
-    ctx.fillStyle = i % 2 ? "#c8202b" : "#e9e9e6";
+  const block = h / blocks.length;
+  for (let i = 0; i < blocks.length; i++) {
+    ctx.fillStyle = blocks[i];
     ctx.fillRect(0, i * block, w, block);
     ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
     ctx.fillRect(0, i * block, w, 5);
@@ -110,7 +111,7 @@ export function createSoftBarrierTexture(): THREE.CanvasTexture {
   }
   ctx.fillStyle = "#22262b"; // conveyor-belt facing holding the blocks together
   ctx.fillRect(w * 0.36, 0, w * 0.2, h);
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 140; i++) {
     ctx.fillStyle = `rgba(${pick(["20,20,22", "90,84,76"])}, ${between(0.04, 0.2)})`;
     ctx.fillRect(between(0, w), between(-80, h), between(2, 9), between(40, 260));
   }
