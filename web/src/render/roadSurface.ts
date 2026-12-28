@@ -88,7 +88,10 @@ function installRoadShader(style: PavementStyle, trackLength: number): void {
         float d = vRoadPosition.x;
         float s = vRoadPosition.y;
         vec2 aa = fwidth(vRoadPosition);
-        float edge = d > 0.0 ? vRoadProfile.x - d : vRoadProfile.y + d; // [m] in from the road's edge
+        float edge = min(vRoadProfile.x - d, vRoadProfile.y + d); // [m] in from the road's edge
+        float halfRoad = 0.5 * (vRoadProfile.x + vRoadProfile.y);
+        float c = d - 0.5 * (vRoadProfile.x - vRoadProfile.y); // [m] left of the road's middle: what belongs to the road, not to the cars
+        vec2 onRoad = vec2(c, s);
 
         float grain = texture2D(map, vMapUv).r;
         float blotch = texture2D(map, vRoadPosition / vec2(37.0, 53.0)).g;
@@ -102,14 +105,14 @@ function installRoadShader(style: PavementStyle, trackLength: number): void {
         float section = cell + step(boundary, s);
         float tone = 1.0 + ${f(style.sectionContrast)} * (roadHash(section + 31.0) - 0.5);
         float jointAt = 0.7 + 1.1 * roadHash(section + 57.0);
-        float joint = max(roadStripe(s - boundary, 0.03, aa.y), 0.8 * roadStripe(d - jointAt, 0.018, aa.x));
+        float joint = max(roadStripe(s - boundary, 0.03, aa.y), 0.8 * roadStripe(c - jointAt, 0.018, aa.x));
 
         // Rectangular repairs with a sealed border.
         float patchCell = floor(s / ${f(style.patchCellM)});
         vec4 r = vec4(roadHash(patchCell + 0.17), roadHash(patchCell + 0.39), roadHash(patchCell + 0.61), roadHash(patchCell + 0.83));
         vec2 patchHalf = vec2(0.5 + 0.9 * r.y, 0.8 + 3.5 * r.z);
-        vec2 patchAt = vec2((r.w - 0.5) * 5.0, (patchCell + 0.5) * ${f(style.patchCellM)});
-        vec2 toPatch = abs(vRoadPosition - patchAt) - patchHalf; // < 0 inside
+        vec2 patchAt = vec2((r.w - 0.5) * 1.25 * halfRoad, (patchCell + 0.5) * ${f(style.patchCellM)});
+        vec2 toPatch = abs(onRoad - patchAt) - patchHalf; // < 0 inside
         float exists = step(r.x, ${f(style.patchProbability)});
         vec2 inPatch = clamp(0.5 - toPatch / max(aa, vec2(1e-4)), 0.0, 1.0);
         float patchMask = exists * inPatch.x * inPatch.y;
@@ -131,12 +134,12 @@ function installRoadShader(style: PavementStyle, trackLength: number): void {
         // Cracks filled with tar, wandering along the road.
         float crackCell = floor(s / 41.0);
         float along = fract(s / 41.0);
-        float crackAt = (roadHash(crackCell + 0.7) - 0.5) * 5.0 + 1.8 * (texture2D(map, vec2(s / 23.0, 0.37)).a - 0.5);
+        float crackAt = (roadHash(crackCell + 0.7) - 0.5) * 1.25 * halfRoad + 1.8 * (texture2D(map, vec2(s / 23.0, 0.37)).a - 0.5);
         float crack = step(roadHash(crackCell + 0.3), 0.45) * smoothstep(0.1, 0.13, along) * smoothstep(0.9, 0.87, along);
-        joint = max(joint, crack * roadStripe(d - crackAt, 0.022, aa.x));
+        joint = max(joint, crack * roadStripe(c - crackAt, 0.022, aa.x));
 
         float coverCell = floor(s / 58.0);
-        vec2 cover = vRoadPosition - vec2((roadHash(coverCell + 0.9) - 0.5) * 5.0, (coverCell + 0.5) * 58.0);
+        vec2 cover = onRoad - vec2((roadHash(coverCell + 0.9) - 0.5) * 1.25 * halfRoad, (coverCell + 0.5) * 58.0);
         if (roadHash(coverCell + 0.4) < 0.6 && abs(cover.y) < 1.0) {
           float radius = length(cover);
           float soft = max(length(aa), 1e-3);
@@ -158,14 +161,15 @@ function installRoadShader(style: PavementStyle, trackLength: number): void {
         rubber = clamp(rubber, 0.0, 0.9);
 
         // Paint: edge lines, the start/finish line, grid slots.
-        float paint = roadStripe(edge - 0.15, 0.1, aa.x) * (d > 0.0 ? vRoadEdgeLine.x : vRoadEdgeLine.y);
+        float paint = roadStripe(edge - 0.15, 0.1, aa.x) * (c > 0.0 ? vRoadEdgeLine.x : vRoadEdgeLine.y);
         float fromLine = s > ${f(trackLength / 2)} ? s - ${f(trackLength)} : s;
         paint = max(paint, roadStripe(fromLine, 0.25, aa.y) * step(0.0, edge));
         float behind = -fromLine - 8.0; // the front row starts here
         if (behind > -1.0 && behind < 175.0) {
           float slot = floor((behind + 1.0) / 8.0);
           float depth = behind - slot * 8.0;
-          float across = d - (mod(slot, 2.0) < 0.5 ? 1.75 : -1.75);
+          float row = 0.42 * halfRoad;
+          float across = c - (mod(slot, 2.0) < 0.5 ? row : -row);
           paint = max(paint, roadStripe(depth, 0.1, aa.y) * roadStripe(across, 1.25, aa.x));
           paint = max(paint, roadStripe(depth - 0.75, 0.75, aa.y) * roadStripe(abs(across) - 1.18, 0.07, aa.x));
         }

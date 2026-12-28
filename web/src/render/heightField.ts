@@ -11,7 +11,7 @@ import type { Side } from "../course/facilities";
 import { trackBounds } from "./environment";
 import type { TrackLine } from "./placement";
 
-const SEGMENT_M = 10; // the track, as straight pieces
+export const SEGMENT_M = 10; // the track, as straight pieces
 const BLOCK_M = 96;
 const SKIRT_M = 6;
 

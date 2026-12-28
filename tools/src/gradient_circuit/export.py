@@ -87,6 +87,14 @@ def build_course_document(
     }
 
 
+def set_measured_widths(doc: dict, width_left: np.ndarray, width_right: np.ndarray, attribution: str) -> None:
+    """Replace the estimated widths with measured ones (design 4.5.1)."""
+    doc["samples"]["widthLeft"] = np.round(width_left, 3).tolist()
+    doc["samples"]["widthRight"] = np.round(width_right, 3).tolist()
+    doc["meta"].pop("width_calibration", None)
+    doc["meta"]["road_edges"] = attribution
+
+
 def write_course_json(doc: dict, out_path: Path) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", encoding="utf-8") as f:

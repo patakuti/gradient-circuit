@@ -11,16 +11,19 @@ import type { Landscape } from "./landscape";
 import { frameAt, PartList, type Roadside } from "./placement";
 
 const GANTRY_CLEARANCE_M = 6.2;
+const POST_OUT_M = 1; // the posts stand this far outside the barriers
 
-/** `half`: from the road's middle to the posts. */
-export function buildStartGantry(track: Roadside, half = 12.4): THREE.Group {
+export function buildStartGantry(track: Roadside): THREE.Group {
   const group = new THREE.Group();
   group.name = "startGantry";
   const at = track.sampleAt(4);
+  const [left, right] = [track.barrierAt(at, "left") + POST_OUT_M, track.barrierAt(at, "right") + POST_OUT_M];
+  const half = (left + right) / 2;
+  const middle = (right - left) / 2; // from the racing line to halfway between the posts
   // +X to the right of the road, -Z along the lap.
   const frame = new THREE.Matrix4()
     .lookAt(new THREE.Vector3(), new THREE.Vector3(at.tangent.x, 0, at.tangent.z), new THREE.Vector3(0, 1, 0))
-    .setPosition(at.position.x, at.position.y, at.position.z);
+    .setPosition(at.position.x - at.normal.x * middle, at.position.y, at.position.z - at.normal.z * middle);
   const parts = new PartList();
   const steel = 0x4a4e52;
   const top = GANTRY_CLEARANCE_M + 1.8;

@@ -12,12 +12,12 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { SideRange } from "../course/facilities";
 import { trackBounds } from "./environment";
 import { createGroundMaterial, setGroundCover } from "./groundSurface";
-import { buildHeightField, RoadIndex } from "./heightField";
+import { buildHeightField, RoadIndex, SEGMENT_M } from "./heightField";
 import type { Overpass } from "./overpass";
 import { inRange, sweep, uncovered, valueNoise, type Roadside } from "./placement";
 import { DRAW_LATER, markGround } from "./scenery";
 
-const FLAT_M = 17; // [m] level ground each side of the centerline: road, grass, barrier and shoulder
+const FLAT_M = 5.4; // [m] level ground outside the barriers: the shoulder
 const BURIED_M = 0.6; // the land passes this far below the road and everything beside it
 const CUT_SLOPE = 0.55; // steepest rise away from the road
 const FILL_SLOPE = 0.4; // steepest drop
@@ -39,13 +39,15 @@ export class Landscape {
 
   constructor(
     private readonly track: Roadside,
-    /** Stretches where something needs level ground farther out than usual; depth from the centerline. */
+    /** Stretches where something needs level ground farther out than usual; depth from the barrier. */
     pads: (SideRange & { depth: number })[],
     private readonly overpass: Overpass | null,
   ) {
-    this.roads = new RoadIndex(track, CLAMP_REACH_M, (s, side) =>
-      pads.reduce((depth, pad) => (pad.side === side && inRange(s, pad) ? Math.max(depth, pad.depth) : depth), FLAT_M),
-    );
+    this.roads = new RoadIndex(track, CLAMP_REACH_M, (s, side) => {
+      // The road index works in straight pieces, over which the barrier may swing in and out.
+      const barrier = Math.max(...[0, 0.5, 1].map((t) => track.barrierAt(track.sampleAt(s + t * SEGMENT_M), side)));
+      return barrier + pads.reduce((depth, pad) => (pad.side === side && inRange(s, pad) ? Math.max(depth, pad.depth) : depth), FLAT_M);
+    });
   }
 
   /** How far (x, z) is outside the level ground beside the road; negative on it. Large where no road is near. */

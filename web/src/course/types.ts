@@ -27,7 +27,10 @@ export interface CourseMeta {
   scale: number;
   /** "disabled" | "lateral-regression" -- see design 4.6. */
   bank_source: string;
-  width_calibration: { k: number; margin: number };
+  /** How half-widths were estimated where the road was not measured (design 4.5). */
+  width_calibration?: { k: number; margin: number };
+  /** Credit for the photographs the road edges were measured on (design 4.5.1). */
+  road_edges?: string;
 }
 
 export interface CourseSamples {

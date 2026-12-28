@@ -52,12 +52,9 @@ MONACO = CircuitConfig(
 # is a direct measurement, not a guess, and it does not corroborate 52 m
 # (22.5% off -- outside even the widened +-20% tolerance), so the target
 # was corrected to match the measurement rather than forcing the tolerance
-# wider to paper over the gap. width_min_m/width_max_m remain the
-# secondary-sourced 10-16 m range: P7.2 confirmed (as design 4.5 already
-# found for Monaco) that raw lap-to-lap lateral scatter is uninformative
-# for absolute track width (median full-width scatter 0.30 m vs Suzuka's
-# actual ~10-16 m width) -- these bounds are a floor/ceiling clamp target,
-# not something derivable from scatter alone, same as Monaco's 8-12 m.
+# wider to paper over the gap. width_min_m/width_max_m: the edges measured
+# on aerial photographs (road_edges/suzuka.json, design 4.5.1) are 8.2 m
+# apart at the narrowest and 16.3 m on the main straight.
 SUZUKA = CircuitConfig(
     id="suzuka",
     name="Suzuka International Racing Course",
@@ -66,8 +63,8 @@ SUZUKA = CircuitConfig(
     length_tolerance=0.03,
     elevation_target_m=40.0,
     elevation_tolerance=0.15,
-    width_min_m=10.0,
-    width_max_m=16.0,
+    width_min_m=8.0,
+    width_max_m=17.0,
 )
 
 CIRCUITS: dict[str, CircuitConfig] = {

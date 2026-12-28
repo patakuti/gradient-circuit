@@ -33,14 +33,13 @@ export function buildCircuitScenery(renderer: THREE.WebGLRenderer, track: Roadsi
 
   const overpass = findOverpass(track);
   const bridges = bridgeEdges(overpass);
-  const half = track.barrierAt(track.sampleAt(0), "left"); // the same all the way around
   const { pit } = facilities;
   const pitArea: SideRange = { sStart: pit.laneStart, sEnd: pit.laneEnd, side: pit.side };
   const landscape = new Landscape(
     track,
     [
-      { ...pitArea, depth: half + PIT_DEPTH_M },
-      ...facilities.grandstands.map((spec) => ({ ...spec, depth: half + grandstandDepth(spec) })),
+      { ...pitArea, depth: PIT_DEPTH_M },
+      ...facilities.grandstands.map((spec) => ({ ...spec, depth: grandstandDepth(spec) })),
     ],
     overpass,
   );
