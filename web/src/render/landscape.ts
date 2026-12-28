@@ -12,7 +12,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { SideRange } from "../course/facilities";
 import { trackBounds } from "./environment";
 import { createGroundMaterial, setGroundCover } from "./groundSurface";
-import { buildHeightField, RoadIndex, SEGMENT_M } from "./heightField";
+import { buildHeightField, RoadIndex } from "./heightField";
 import type { Overpass } from "./overpass";
 import { inRange, sweep, uncovered, valueNoise, type Roadside } from "./placement";
 import { DRAW_LATER, markGround } from "./scenery";
@@ -43,11 +43,10 @@ export class Landscape {
     pads: (SideRange & { depth: number })[],
     private readonly overpass: Overpass | null,
   ) {
-    this.roads = new RoadIndex(track, CLAMP_REACH_M, (s, side) => {
-      // The road index works in straight pieces, over which the barrier may swing in and out.
-      const barrier = Math.max(...[0, 0.5, 1].map((t) => track.barrierAt(track.sampleAt(s + t * SEGMENT_M), side)));
-      return barrier + pads.reduce((depth, pad) => (pad.side === side && inRange(s, pad) ? Math.max(depth, pad.depth) : depth), FLAT_M);
-    });
+    this.roads = new RoadIndex(track, CLAMP_REACH_M, (s, side) =>
+      pads.reduce((depth, pad) => (pad.side === side && inRange(s, pad) ? Math.max(depth, pad.depth) : depth), FLAT_M) +
+      track.barrierAt(track.sampleAt(s), side),
+    );
   }
 
   /** How far (x, z) is outside the level ground beside the road; negative on it. Large where no road is near. */

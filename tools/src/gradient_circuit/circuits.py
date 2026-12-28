@@ -3,7 +3,7 @@
 Design ref: 02_design.md section 4.7
 
 Everything that differs between circuits (FastF1 event name, acceptance-
-criteria targets, width-clamp bounds) lives here, keyed by a short `id` used
+criteria targets, width bounds) lives here, keyed by a short `id` used
 both as the CLI `--circuit` value and the output filename stem
 (`course/<id>.json`). Adding a circuit means adding an entry here plus
 running P7.2-style generation against its real FastF1 data -- the width
@@ -25,14 +25,13 @@ class CircuitConfig:
     length_tolerance: float
     elevation_target_m: float
     elevation_tolerance: float
-    width_min_m: float  # full-width clamp floor (width.py) and acceptance criterion #3 lower bound
-    width_max_m: float  # full-width clamp ceiling (width.py) and acceptance criterion #3 upper bound
+    width_min_m: float  # narrowest full width to accept (validate.py, criterion #3)
+    width_max_m: float  # widest
 
 
-# Values carried over unchanged from the pre-P7 hardcoded constants
-# (validate.py LENGTH_TARGET/ELEVATION_TARGET/WIDTH_MIN/MAX, width.py
-# CLAMP_FULL_MIN/MAX) -- see those modules' git history for the original
-# measurement notes (design 4.2, 4.5).
+# Length and elevation: public figures (design 4.7). Widths: the edges measured
+# on aerial photographs (road_edges/monaco.json, design 4.5) are 7.6 m apart at
+# the narrowest and 12.4 m at Casino Square.
 MONACO = CircuitConfig(
     id="monaco",
     name="Circuit de Monaco",
@@ -41,8 +40,8 @@ MONACO = CircuitConfig(
     length_tolerance=0.03,
     elevation_target_m=40.0,
     elevation_tolerance=0.15,
-    width_min_m=8.0,
-    width_max_m=12.0,
+    width_min_m=7.5,
+    width_max_m=12.5,
 )
 
 # elevation_target_m: design 4.7 originally cited a secondary-source figure
@@ -53,7 +52,7 @@ MONACO = CircuitConfig(
 # (22.5% off -- outside even the widened +-20% tolerance), so the target
 # was corrected to match the measurement rather than forcing the tolerance
 # wider to paper over the gap. width_min_m/width_max_m: the edges measured
-# on aerial photographs (road_edges/suzuka.json, design 4.5.1) are 8.2 m
+# on aerial photographs (road_edges/suzuka.json, design 4.5) are 8.2 m
 # apart at the narrowest and 16.3 m on the main straight.
 SUZUKA = CircuitConfig(
     id="suzuka",

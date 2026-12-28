@@ -1,4 +1,4 @@
-"""Unit tests for reading the road's edges off measured outlines (design 4.5.1)."""
+"""Unit tests for reading the road's edges off measured outlines (design 4.5)."""
 
 from __future__ import annotations
 
@@ -61,8 +61,6 @@ def test_road_crossing_over_is_not_mistaken_for_the_edge():
 @pytest.mark.parametrize("circuit_id", sorted(CIRCUITS))
 def test_measured_outlines_are_closed_and_start_together(circuit_id):
     edges = load_road_edges(circuit_id)
-    if edges is None:
-        pytest.skip("not measured yet")
     for outline in (edges.left, edges.right):
         steps = np.hypot(*(np.roll(outline, -1, axis=0) - outline).T)
         assert steps.max() < 40

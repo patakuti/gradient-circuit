@@ -1,6 +1,6 @@
 """Where the road's edges are, relative to the racing line.
 
-Design ref: 02_design.md section 4.5.1
+Design ref: 02_design.md section 4.5
 
 Telemetry only says where cars drove. The edges come from
 `road_edges/<circuit>.json`: outlines measured on public aerial photographs,
@@ -67,11 +67,8 @@ def project_lon_lat(lon_lat: np.ndarray, origin: np.ndarray) -> np.ndarray:
     return (lon_lat - origin) * [east, north]
 
 
-def load_road_edges(circuit_id: str) -> RoadEdges | None:
-    """The measured edges, or None for a circuit nobody has measured."""
+def load_road_edges(circuit_id: str) -> RoadEdges:
     path = resources.files(__package__) / "road_edges" / f"{circuit_id}.json"
-    if not path.is_file():
-        return None
     doc = json.loads(path.read_text(encoding="utf-8"))
     left, right = np.array(doc["left"]), np.array(doc["right"])
     origin = left.mean(axis=0)

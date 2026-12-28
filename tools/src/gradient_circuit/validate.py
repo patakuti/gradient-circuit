@@ -2,13 +2,7 @@
 
 Design ref: 02_design.md section 7 (course-data criteria #1-#7).
 
-The original criterion #7 (width clamp rate < 5%) was dropped after
-measuring real lap-to-lap lateral scatter on the 2026 Monaco GP race data:
-median raw full-width scatter is 0.16 m, so >96% of samples hit the floor
-clamp regardless of calibration -- Monaco has essentially one viable line
-almost everywhere, and that isn't a calibration defect. Width plausibility
-is covered by criterion #3 (full width in [8, 12] m) instead (design 4.5).
-#7 was reused for a sample-array-length check (design 5.2 invariant #2)
+Criterion #7 is a sample-array-length check (design 5.2 invariant #2)
 after a real bug: width_left/width_right were briefly computed on a
 different sample grid than x/y/z/s and exported with a mismatched length
 that only the web loader's (stricter) check caught -- this closes that gap
@@ -93,11 +87,7 @@ def run_all(doc: dict, closure_gap: float, circuit: CircuitConfig) -> list[Check
     ))
 
     full_width = width_left + width_right
-    # Epsilon guards against floating-point summation noise at the clamp
-    # boundary (width.py re-clamps after smoothing, but a few ULPs of drift
-    # can still remain, e.g. 8.0 - 4e-15) -- the circuit's width target
-    # (CircuitConfig, design 4.7) is a physical-realism bound, not a
-    # bit-exact constraint.
+    # The bounds describe the road, not an exact constraint.
     eps = 1e-6
     width_ok = bool(np.all((full_width >= circuit.width_min_m - eps) & (full_width <= circuit.width_max_m + eps)))
     results.append(CheckResult(

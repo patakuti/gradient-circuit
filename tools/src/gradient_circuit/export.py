@@ -26,12 +26,8 @@ def build_course_document(
     drivers_used: list[str],
     scale: float,
     bank_source: str,
-    width_k: float,
-    width_margin: float,
     s: np.ndarray,
     xyz: np.ndarray,
-    width_left: np.ndarray,
-    width_right: np.ndarray,
     curvature: np.ndarray,
     grade: np.ndarray,
     bank: np.ndarray,
@@ -58,7 +54,6 @@ def build_course_document(
             "drivers_used": sorted(drivers_used),
             "scale": scale,
             "bank_source": bank_source,
-            "width_calibration": {"k": width_k, "margin": width_margin},
         },
         "reference": {
             "driver": reference_driver,
@@ -78,8 +73,6 @@ def build_course_document(
             "x": xyz[:, 0].tolist(),
             "y": xyz[:, 1].tolist(),
             "z": xyz[:, 2].tolist(),
-            "widthLeft": width_left.tolist(),
-            "widthRight": width_right.tolist(),
             "curvature": curvature.tolist(),
             "grade": grade.tolist(),
             "bank": bank.tolist(),
@@ -87,8 +80,8 @@ def build_course_document(
     }
 
 
-def set_measured_widths(doc: dict, width_left: np.ndarray, width_right: np.ndarray, attribution: str) -> None:
-    """Replace the estimated widths with measured ones (design 4.5.1)."""
+def set_road(doc: dict, width_left: np.ndarray, width_right: np.ndarray, attribution: str) -> None:
+    """Set or replace the road's half-widths and the credit for them (design 4.5)."""
     doc["samples"]["widthLeft"] = np.round(width_left, 3).tolist()
     doc["samples"]["widthRight"] = np.round(width_right, 3).tolist()
     doc["meta"].pop("width_calibration", None)
