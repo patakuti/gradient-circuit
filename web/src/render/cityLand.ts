@@ -15,6 +15,7 @@ import { buildHeightField, RoadIndex } from "./heightField";
 import { createHillMaterial } from "./hillSurface";
 import { besideTrack, inRange, rangeLength, sideSign, sweepMesh, valueNoise, type Profile, type Roadside } from "./placement";
 import { DRAW_LATER, markGround } from "./scenery";
+import { createCurbGroundMaterial, GROUND_TILE_M } from "./streetCurbs";
 import { createWaterNormalTexture } from "./textures";
 import { TUNNEL_ROOF_M } from "./tunnel";
 
@@ -264,7 +265,7 @@ export class CityLand {
     const group = new THREE.Group();
     group.name = "terraces";
     const paving = new THREE.MeshStandardMaterial({ map: createPavingTexture(), roughness: 0.92 });
-    const asphalt = new THREE.MeshStandardMaterial({ color: 0x3f3f40, roughness: 0.95 });
+    const asphalt = createCurbGroundMaterial("asphalt");
     const stone = createStoneWallTextures();
     const masonry = new THREE.MeshStandardMaterial({ ...stone, roughness: 0.95 });
     const { track } = this;
@@ -286,11 +287,12 @@ export class CityLand {
         add(
           (sample) => {
             const half = side === "left" ? sample.widthLeft : sample.widthRight;
-            return [[{ out: half - track.barrierAt(sample, side), up: -0.005, u: 0 }, { out: SIDEWALK_START_M, up: 0, u: 1 }]];
+            const out = half - track.barrierAt(sample, side);
+            return [[{ out, up: -0.005, u: 0 }, { out: SIDEWALK_START_M, up: 0, u: (SIDEWALK_START_M - out) / GROUND_TILE_M }]];
           },
           asphalt,
           "apron",
-          1,
+          GROUND_TILE_M,
           true,
         );
         add(

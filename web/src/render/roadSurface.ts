@@ -49,8 +49,10 @@ function installRoadShader(style: PavementStyle, trackLength: number): void {
     #ifdef ROAD_SURFACE
       attribute vec2 roadPosition;
       attribute vec3 roadProfile;
+      attribute vec2 roadEdgeLine;
       varying vec2 vRoadPosition;
       varying vec3 vRoadProfile;
+      varying vec2 vRoadEdgeLine;
     #endif
   `;
   THREE.ShaderChunk.uv_vertex = /* glsl */ `
@@ -58,12 +60,14 @@ function installRoadShader(style: PavementStyle, trackLength: number): void {
     #ifdef ROAD_SURFACE
       vRoadPosition = roadPosition;
       vRoadProfile = roadProfile;
+      vRoadEdgeLine = roadEdgeLine;
     #endif
   `;
   THREE.ShaderChunk.map_pars_fragment = /* glsl */ `
     ${chunks.mapParsFragment}
     #ifdef ROAD_SURFACE
       varying vec2 vRoadPosition; // (meters left of the racing line, meters from the start)
+      varying vec2 vRoadEdgeLine; // strength of the painted line at the (left, right) edge
       varying vec3 vRoadProfile;  // (left half width, right half width, rubber)
 
       float roadHash(float n) {
@@ -154,7 +158,7 @@ function installRoadShader(style: PavementStyle, trackLength: number): void {
         rubber = clamp(rubber, 0.0, 0.9);
 
         // Paint: edge lines, the start/finish line, grid slots.
-        float paint = roadStripe(edge - 0.15, 0.1, aa.x);
+        float paint = roadStripe(edge - 0.15, 0.1, aa.x) * (d > 0.0 ? vRoadEdgeLine.x : vRoadEdgeLine.y);
         float fromLine = s > ${f(trackLength / 2)} ? s - ${f(trackLength)} : s;
         paint = max(paint, roadStripe(fromLine, 0.25, aa.y) * step(0.0, edge));
         float behind = -fromLine - 8.0; // the front row starts here

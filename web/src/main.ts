@@ -313,7 +313,7 @@ async function main() {
   const features = courseOption.features ?? [];
   const environment = new Environment(renderer, scene, camera, track, courseOption.atmosphere, MAX_FOV_DEG);
   const roadWear = computeRoadWear(track, DEFAULT_VEHICLE_PARAMS);
-  scene.add(buildTrackMesh(track, courseOption.kind, features, roadWear));
+  scene.add(buildTrackMesh(track, courseOption, roadWear));
   scene.add(buildOldTireMarks(track, roadWear));
   const tireTrails = new TireTrails(track);
   const tireSmoke = new TireSmoke();
@@ -568,6 +568,8 @@ async function main() {
   // HUD, and each side separately for the sounds and the curb roll.
   let lastSurfaceKind: SurfaceKind = "asphalt";
   let lastLeftKind: SurfaceKind = "asphalt";
+  let lastLeftHeight = 0; // [m] of each side's wheels above the road
+  let lastRightHeight = 0;
   let lastRightKind: SurfaceKind = "asphalt";
   // Separate from lastSurfaceKind: wheelSurfaceAt() classifies by the wheels'
   // positions, but stepVehicle's wall stop is now offset inward by
@@ -637,7 +639,7 @@ async function main() {
         stepSample,
         vehicle.lateralOffset,
         DEFAULT_VEHICLE_PARAMS.wheelTrackHalf,
-        courseOption.features,
+        courseOption.curbs,
       );
       // design 6.14.1: the assist never bypasses the vehicle model -- its
       // output is mixed into the same VehicleInput a human's keys produce,
@@ -686,6 +688,8 @@ async function main() {
       lastLateralAccel = result.lateralAccel;
       lastSurfaceKind = surface.kind;
       lastLeftKind = surface.leftKind;
+      lastLeftHeight = surface.leftHeight;
+      lastRightHeight = surface.rightHeight;
       lastRightKind = surface.rightKind;
       lastWallContact = result.wallContact;
       accumulator -= FIXED_DT;
@@ -725,7 +729,7 @@ async function main() {
     // cockpit camera is deliberately left level.
     if (!paused) {
       chassisRoll = smoothChassisRoll(chassisRoll, targetChassisRoll(lastLateralAccel), frameDt);
-      curbRoll = smoothCurbRoll(curbRoll, targetCurbRoll(lastLeftKind === "curb", lastRightKind === "curb"), frameDt);
+      curbRoll = smoothCurbRoll(curbRoll, targetCurbRoll(lastLeftHeight, lastRightHeight), frameDt);
     }
     const curbPivotX = curbRollPivotX(curbRoll, DEFAULT_VEHICLE_PARAMS.wheelTrackHalf);
     vehicleMesh.group.translateX(curbPivotX);
@@ -826,7 +830,7 @@ async function main() {
                     sample,
                     vehicle.lateralOffset,
                     DEFAULT_VEHICLE_PARAMS.wheelTrackHalf,
-                    courseOption.features,
+                    courseOption.curbs,
                   ).gripFactor,
                   DEFAULT_VEHICLE_PARAMS,
                 ),

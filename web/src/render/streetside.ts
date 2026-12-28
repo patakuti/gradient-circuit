@@ -18,7 +18,7 @@ const SIDES = ["left", "right"] as const;
 
 const SOFT_DEPTH_M = 0.9;
 const SOFT_HEIGHT_M = 1.05;
-const SOFT_TILE_M = 6;
+const SOFT_TILE_M = 12;
 const FENCE_BEHIND_M = 0.3; // behind the rail
 const CHUNK_M = 210;
 const LAMP_SPACING_M = 27;

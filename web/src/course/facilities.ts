@@ -130,20 +130,20 @@ export const MONACO_FACILITIES: StreetFacilities = {
     { sStart: 2695, sEnd: 2790, side: "right", rows: 10, roof: false, setback: 2.6 }, // after the swimming pool
   ],
   softBarriers: [
-    { sStart: 180, sEnd: 262, side: "left" }, // Sainte Devote
+    { sStart: 180, sEnd: 216, side: "left" }, // Sainte Devote
     { sStart: 845, sEnd: 895, side: "left" }, // Casino
     { sStart: 1080, sEnd: 1126, side: "left" }, // Mirabeau Haute
     { sStart: 1204, sEnd: 1248, side: "right" }, // hairpin
     { sStart: 1364, sEnd: 1410, side: "left" }, // Portier
-    { sStart: 2026, sEnd: 2058, side: "right" }, // chicane
+    { sStart: 2026, sEnd: 2050, side: "right" }, // chicane
     { sStart: 2058, sEnd: 2095, side: "left" },
     { sStart: 2295, sEnd: 2335, side: "right" }, // Tabac
     { sStart: 2466, sEnd: 2492, side: "right" }, // swimming pool
     { sStart: 2494, sEnd: 2520, side: "left" },
-    { sStart: 2638, sEnd: 2656, side: "left" },
+    { sStart: 2634, sEnd: 2648, side: "left" },
     { sStart: 2658, sEnd: 2690, side: "right" },
     { sStart: 2836, sEnd: 2885, side: "left" }, // La Rascasse
-    { sStart: 2932, sEnd: 2965, side: "left" }, // Anthony Noghes
+    { sStart: 2926, sEnd: 2950, side: "left" }, // Anthony Noghes
   ],
   signboards: [
     { sStart: 3040, sEnd: 60, side: "left" },
@@ -152,9 +152,9 @@ export const MONACO_FACILITIES: StreetFacilities = {
     { sStart: 660, sEnd: 760, side: "left" },
     { sStart: 930, sEnd: 1040, side: "right" },
     { sStart: 1800, sEnd: 1960, side: "right" },
-    { sStart: 2120, sEnd: 2280, side: "right" },
-    { sStart: 2350, sEnd: 2450, side: "left" },
-    { sStart: 2540, sEnd: 2630, side: "right" },
+    { sStart: 2154, sEnd: 2280, side: "right" },
+    { sStart: 2350, sEnd: 2440, side: "left" },
+    { sStart: 2540, sEnd: 2614, side: "right" },
     { sStart: 2700, sEnd: 2800, side: "left" },
   ],
   casino: { sStart: 735, sEnd: 800, side: "right" },
