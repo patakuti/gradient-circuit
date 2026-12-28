@@ -113,7 +113,9 @@ export function buildOldTireMarks(track: Track, wear: RoadWear): THREE.Mesh {
       const t = i / mark.rows;
       const s = (mark.row + i) * track.ds;
       const d = mark.d + mark.drift * t * t;
-      const opacity = mark.opacity * THREE.MathUtils.smoothstep(t, 0, 0.25) * (1 - THREE.MathUtils.smoothstep(t, 0.85, 1));
+      const { widthLeft, widthRight } = track.sampleAt(s);
+      const onRoad = Math.min(widthLeft - d, widthRight + d) > TIRE_WIDTH / 2;
+      const opacity = (onRoad ? mark.opacity : 0) * THREE.MathUtils.smoothstep(t, 0, 0.25) * (1 - THREE.MathUtils.smoothstep(t, 0.85, 1));
       const v = (mark.row + i * track.ds) / TEXTURE_TILE_M;
       vertices.write(next, track, s, d + TIRE_WIDTH / 2, 1, v, opacity);
       vertices.write(next + 1, track, s, d - TIRE_WIDTH / 2, 0, v, opacity);

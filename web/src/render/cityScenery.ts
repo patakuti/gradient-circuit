@@ -51,6 +51,6 @@ export function buildCityScenery(renderer: THREE.WebGLRenderer, track: Roadside,
   group.add(town.group, buildHarbor(track, land, street));
   group.add(buildPlanting(renderer, track, land, town, street));
   group.add(buildGrandstands(track, street.grandstands));
-  group.add(buildStartGantry(track, track.barrierAt(track.sampleAt(4), "left") + 1));
+  group.add(buildStartGantry(track));
   return group;
 }

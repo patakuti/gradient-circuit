@@ -155,7 +155,8 @@ uv run gradient-circuit generate --circuit suzuka --sg-window-narrow 9 --out ../
 - Suzuka requires `--sg-window-narrow 9` (works around the chicanes being smoothed into too-wide a curve; don't apply it to Monaco — it breaks the closure seam near the reference line's own start/end).
 - The session is auto-selected by default (the most recent race with available position data, searching backward from the current year). You can specify one explicitly, e.g. `--year 2026`.
 - The first run takes a few minutes since FastF1 fetches data from its API. Fetched data is cached under `tools/.fastf1cache/` (not tracked in git).
-- After generation, the course data is automatically checked against acceptance criteria (total length, elevation range, overall width, loop-closure error, curvature continuity, no missing values, consistent sample-array lengths, reference-speed reachability), and the results are printed to the console. Target values differ per course (Monaco: length 3337 m ±3%, elevation range 40 m ±15%, width 8–12 m; Suzuka: length 5807 m ±3%, elevation range 40 m ±15%, width 10–16 m) — see `circuits.py` for specifics.
+- The road's edges are not in the telemetry: it only shows where cars drove. They come from outlines measured on public aerial photographs (`tools/src/gradient_circuit/road_edges/`), which `generate` lays the racing line over, so the line runs wide, cuts to the apex and runs wide again as it does on the real road. So far this covers Suzuka; Monaco's road is still centered on the racing line. To update only the widths of an existing course file, without reprocessing telemetry: `uv run gradient-circuit road-edges --circuit suzuka`.
+- After generation, the course data is automatically checked against acceptance criteria (total length, elevation range, overall width, loop-closure error, curvature continuity, no missing values, consistent sample-array lengths, reference-speed reachability), and the results are printed to the console. Target values differ per course (Monaco: length 3337 m ±3%, elevation range 40 m ±15%, width 8–12 m; Suzuka: length 5807 m ±3%, elevation range 40 m ±15%, width 8–17 m) — see `circuits.py` for specifics.
 - During generation, the fastest clean lap's speed from real telemetry for that session is extracted and stored as a `reference` block in `course/<id>.json` (used for the Auto mode target speed above). If too many segments are unreachable given the grip limit (more than 20% by default), it automatically falls back to a slower clean lap.
 
 ### Tests
@@ -165,7 +166,7 @@ cd tools
 uv run pytest
 ```
 
-These are unit tests for geometry calculations (curvature sign, arc-length resampling, track-width clamping, acceptance-criteria checks, grip-model fitting, reference speed profiles, gear/RPM fitting) that don't require network access to FastF1.
+These are unit tests for geometry calculations (curvature sign, arc-length resampling, track-width clamping, reading the road's edges off measured outlines, acceptance-criteria checks, grip-model fitting, reference speed profiles, gear/RPM fitting) that don't require network access to FastF1.
 
 ## Real-telemetry fit for the vehicle grip model
 
@@ -210,3 +211,5 @@ This tool was designed and implemented entirely by Claude. The human provided th
 ## License
 
 [MIT](LICENSE)
+
+Suzuka's road edges were measured on aerial photographs from the [Geospatial Information Authority of Japan (GSI)](https://maps.gsi.go.jp/development/ichiran.html) website. The photographs themselves are not included.

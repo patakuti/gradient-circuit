@@ -6,6 +6,7 @@ Design ref: 02_design.md sections 4, 4.7, 5. Plan ref: 03_plan.md P1.5, P7.1.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from .centerline import (
     generate_centerline, compute_tangent_normal,
     DEFAULT_SG_WINDOW, DEFAULT_SG_POLYORDER, DEFAULT_SG_WINDOW_Z, DEFAULT_SG_WINDOW_NARROW,
 )
+from .road import load_road_edges, measure_half_widths
 from .width import raw_half_widths, apply_calibration, WidthCalibration
 from .geometry import (
     compute_curvature,
@@ -26,7 +28,7 @@ from .geometry import (
     compute_bank_zero,
     evaluate_bank_significance,
 )
-from .export import build_course_document, write_course_json
+from .export import build_course_document, set_measured_widths, write_course_json
 from .validate import run_all, print_report
 from .gripfit import CircuitGripData, fit_pooled_grip_model, load_course_ref
 from .reference import (
@@ -113,15 +115,56 @@ def main(argv: list[str] | None = None) -> int:
     fit_shift.add_argument("--year", type=int, default=None, help="Explicit year (default: auto-select, per circuit)")
     fit_shift.add_argument("--session", type=str, default="R", help="Session code (default: R)")
 
+    road = sub.add_parser(
+        "road-edges",
+        help="Update an existing course JSON's widths from the measured road edges, without telemetry (design 4.5.1)",
+    )
+    road.add_argument("--circuit", type=str, required=True, choices=sorted(CIRCUITS))
+    road.add_argument(
+        "--course-dir", type=Path, default=Path("../web/public/course"),
+        help="Directory holding <circuit>.json (default: ../web/public/course, relative to tools/)",
+    )
+
     args = parser.parse_args(argv)
 
     if args.command == "generate":
         return _run_generate(args)
+    if args.command == "road-edges":
+        return _run_road_edges(args)
     if args.command == "fit-grip":
         return _run_fit_grip(args)
     if args.command == "fit-shift":
         return _run_fit_shift(args)
     return 1
+
+
+def _apply_road_edges(doc: dict, circuit_id: str) -> bool:
+    """Put the measured road edges into a course document, if there are any."""
+    edges = load_road_edges(circuit_id)
+    if edges is None:
+        return False
+    samples = doc["samples"]
+    left, right, stats = measure_half_widths(np.column_stack([samples["x"], samples["y"], samples["z"]]), edges)
+    set_measured_widths(doc, left, right, edges.attribution)
+    alignment = stats["alignment"]
+    print(f"  -> aligned: rotation={np.degrees(alignment.rotation):.3f} deg scale={alignment.scale:.5f}")
+    print(f"  -> closest edge {stats['closest_edge']:.2f}m, {stats['raised']*100:.1f}% of samples raised to the minimum")
+    return True
+
+
+def _run_road_edges(args: argparse.Namespace) -> int:
+    path = args.course_dir / f"{args.circuit}.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    print(f"Measuring road edges for {path}...")
+    if not _apply_road_edges(doc, args.circuit):
+        print(f"ERROR: no measured road edges for {args.circuit}", file=sys.stderr)
+        return 1
+    samples = doc["samples"]
+    gap = np.hypot(samples["x"][0] - samples["x"][-1], samples["y"][0] - samples["y"][-1]) - doc["ds"]
+    all_passed = print_report(run_all(doc, max(0.0, float(gap)), CIRCUITS[args.circuit]))
+    write_course_json(doc, path)
+    print(f"Wrote {path}")
+    return 0 if all_passed else 1
 
 
 def _run_generate(args: argparse.Namespace) -> int:
@@ -252,6 +295,10 @@ def _run_generate(args: argparse.Namespace) -> int:
         reference_coverage=reference_coverage,
         reference_speed=reference_speed,
     )
+
+    print("Placing the measured road edges...")
+    if not _apply_road_edges(doc, args.circuit):
+        print("  -> none for this circuit, keeping the estimate")
 
     print("Validating...")
     results = run_all(doc, cl["closure_gap"], circuit)

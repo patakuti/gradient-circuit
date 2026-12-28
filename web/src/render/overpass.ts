@@ -12,8 +12,7 @@ import { createConcreteTexture } from "./circuitTextures";
 
 const NEAR_S_M = 150; // points closer than this along the lap are the same stretch of road
 const WALL_OUT_M = 1.3; // the abutments stand this far outside the lower road's barriers
-const LOWER_HALF_M = 13; // from the lower road's centerline to an abutment
-const DECK_HALF_M = 12.5;
+const DECK_OUT_M = 0.9; // the deck's edges are this far outside the upper road's barriers
 const DECK_OVERLAP_M = 14; // the deck reaches this far past the abutments, over the climbing land
 const DECK_DEPTH_M = 1;
 const WING_M = 16; // retaining walls continue past the deck
@@ -46,26 +45,29 @@ export function findOverpass(track: Roadside): Overpass | null {
   return {
     upperS: upper.s,
     lowerS: lower.s,
-    deck: overlap(track, upper.s, DECK_HALF_M, lower.s, LOWER_HALF_M),
-    under: overlap(track, lower.s, LOWER_HALF_M, upper.s, DECK_HALF_M),
+    deck: overlap(track, upper.s, DECK_OUT_M, lower.s, WALL_OUT_M),
+    under: overlap(track, lower.s, WALL_OUT_M, upper.s, DECK_OUT_M),
   };
 }
 
-/** The part of the road at `s` (this wide) lying over or under the road at `otherS`. */
+/** The part of the road at `s` lying over or under the road at `otherS`, each reaching `out` past its barriers. */
 function overlap(
   track: Roadside,
   s: number,
-  half: number,
+  out: number,
   otherS: number,
-  otherHalf: number,
+  otherOut: number,
 ): { sStart: number; sEnd: number } {
   const other = track.sampleAt(otherS);
-  const inside = (at: number): boolean =>
-    [-half, 0, half].some((d) => {
+  const [otherLeft, otherRight] = [track.barrierAt(other, "left") + otherOut, track.barrierAt(other, "right") + otherOut];
+  const inside = (at: number): boolean => {
+    const sample = track.sampleAt(at);
+    return [-track.barrierAt(sample, "right") - out, 0, track.barrierAt(sample, "left") + out].some((d) => {
       const p = track.positionAt(at, d);
       const across = (p.x - other.position.x) * other.normal.x + (p.z - other.position.z) * other.normal.z;
-      return Math.abs(across) < otherHalf;
+      return across < otherLeft && across > -otherRight;
     });
+  };
   let sStart = s;
   let sEnd = s;
   while (s - sStart < 60 && inside(sStart - 1)) sStart--;
@@ -136,7 +138,10 @@ export function buildOverpass(track: Roadside, overpass: Overpass): THREE.Group 
   const frame = new THREE.Matrix4()
     .lookAt(new THREE.Vector3(), new THREE.Vector3(at.tangent.x, at.tangent.y, at.tangent.z), new THREE.Vector3(0, 1, 0))
     .setPosition(at.position.x, at.position.y, at.position.z);
-  for (let x = -10; x <= 10; x += 4) {
+  // +X to the right of the road
+  const [girderLeft, girderRight] = [-track.barrierAt(at, "left") + 1.6, track.barrierAt(at, "right") - 1.6];
+  for (let i = 0; i <= 5; i++) {
+    const x = THREE.MathUtils.lerp(girderLeft, girderRight, i / 5);
     girders.box(frame, [x, -DECK_DEPTH_M - 0.25, 0], [0.5, 0.55, deckLength], 0x8d8d87);
   }
   group.add(girders.build("girders", { roughness: 0.9 }));
