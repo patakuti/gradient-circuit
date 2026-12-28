@@ -2,7 +2,7 @@
 
 Design ref: 02_design.md section 4.3
 
-A lap is considered "clean" (usable for centerline / width estimation) when:
+A lap is considered "clean" (usable for the centerline) when:
 - it does not include a pit stop (PitInTime and PitOutTime are both NaT)
 - its lap time is within 1.10x the median lap time of all otherwise-valid laps
   (this excludes safety car / VSC / red flag / formation laps)
@@ -77,7 +77,7 @@ def _clean_telemetry(lap: fastf1.core.Lap) -> pd.DataFrame | None:
 
 
 def extract_clean_laps(session: fastf1.core.Session) -> list[CleanLap]:
-    """Extract clean laps usable for centerline/width estimation.
+    """Extract clean laps usable for the centerline.
 
     Returns a list of CleanLap. Raises RuntimeError if no laps qualify.
     """
@@ -127,7 +127,7 @@ def extract_clean_laps(session: fastf1.core.Session) -> list[CleanLap]:
     if len(clean) < MIN_RECOMMENDED_LAPS:
         print(
             f"WARNING: only {len(clean)} clean laps found (< "
-            f"{MIN_RECOMMENDED_LAPS}); width estimation reliability may be "
+            f"{MIN_RECOMMENDED_LAPS}); centerline reliability may be "
             "reduced.",
         )
 

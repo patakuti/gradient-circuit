@@ -7,12 +7,11 @@ Unlike `gripfit.py` (a standalone measurement run against an already
 *generation* pipeline itself: it projects the fastest clean lap's Speed
 channel onto the same in-memory reference line (`ref_s`/`ref_xyz`) that
 `centerline.py` builds while constructing that same run's centerline, using
-the identical lap-continuity projection (`walk_lap_projection`) `width.py`'s
+the identical lap-continuity projection (`walk_lap_projection`) its
 `project_laps` uses for `d`/`Z`. This mirrors `d_buckets`/`z_buckets`:
 values come out indexed by `ref_s` (the pre-`reparameterize_uniform` grid),
 not the final exported `s` grid -- the caller (cli.py) interpolates onto
-the final grid with `interp_periodic`, exactly as it already does for
-`width_left`/`width_right`.
+the final grid with `interp_periodic`.
 """
 
 from __future__ import annotations
@@ -25,7 +24,6 @@ from scipy.spatial import cKDTree
 from .centerline import walk_lap_projection
 from .gripfit import GripFit, lateral_grip_at
 from .laps import CleanLap
-from .width import SMOOTH_WINDOW_M, moving_average_periodic
 
 # Mirrors web/src/sim/vehicleParams.ts's mechLateralAccel/aeroLateralCoeff/
 # maxLateralAccelCap (the `tools fit-grip` result adopted in design 4.9).
@@ -58,6 +56,19 @@ ADOPTED_GRIP_FIT = GripFit(a0=19.46, k=0.00736, a_cap=60.88, peak_bin_index=-1)
 # in the ~9% baseline (directly measured); the exact margin above it
 # (rather than some other value) is a judgment call.
 FALLBACK_VIOLATION_THRESHOLD = 0.20
+
+SMOOTH_WINDOW_M = 31  # periodic moving-average window [m] (design 4.8)
+
+
+def moving_average_periodic(x: np.ndarray, window_m: int) -> np.ndarray:
+    n = len(x)
+    w = min(window_m, n if n % 2 == 1 else n - 1)
+    if w < 3:
+        return x.copy()
+    kernel = np.ones(w) / w
+    padded = np.concatenate([x[-(w // 2):], x, x[: w // 2]])
+    smoothed = np.convolve(padded, kernel, mode="valid")
+    return smoothed[: n]
 
 
 @dataclass(frozen=True)
@@ -106,11 +117,9 @@ def extract_reference_speed(
     # leave a kink right at a gap's real-sample endpoints -- measured on
     # the 2026 Monaco GP race data, one such kink reached 5.3 m/s across a
     # single 1 m step (mean step-to-step change elsewhere: 0.19 m/s).
-    # Reuses width.py's periodic moving average and its already-established
-    # SMOOTH_WINDOW_M (design 4.5): both are "smooth a sparse-telemetry-
-    # projected signal on the same 1 m grid" problems. The window itself
-    # was tuned for lateral scatter, not speed, so this is a reasonable
-    # starting point (medium confidence), not a speed-specific fit.
+    # SMOOTH_WINDOW_M was carried over from an earlier lateral-scatter
+    # smoother, so it is a reasonable starting point (medium confidence),
+    # not a speed-specific fit.
     speed_ref = moving_average_periodic(filled, SMOOTH_WINDOW_M)
 
     return ReferenceSpeedResult(

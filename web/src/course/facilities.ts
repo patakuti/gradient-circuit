@@ -149,7 +149,7 @@ export const MONACO_FACILITIES: StreetFacilities = {
     { sStart: 3040, sEnd: 60, side: "left" },
     { sStart: 3060, sEnd: 130, side: "right" },
     { sStart: 270, sEnd: 420, side: "left" },
-    { sStart: 660, sEnd: 760, side: "left" },
+    { sStart: 660, sEnd: 715, side: "left" },
     { sStart: 930, sEnd: 1040, side: "right" },
     { sStart: 1800, sEnd: 1960, side: "right" },
     { sStart: 2154, sEnd: 2280, side: "right" },

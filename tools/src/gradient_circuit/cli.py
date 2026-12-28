@@ -21,14 +21,13 @@ from .centerline import (
     DEFAULT_SG_WINDOW, DEFAULT_SG_POLYORDER, DEFAULT_SG_WINDOW_Z, DEFAULT_SG_WINDOW_NARROW,
 )
 from .road import load_road_edges, measure_half_widths
-from .width import raw_half_widths, apply_calibration, WidthCalibration
 from .geometry import (
     compute_curvature,
     compute_grade,
     compute_bank_zero,
     evaluate_bank_significance,
 )
-from .export import build_course_document, set_measured_widths, write_course_json
+from .export import build_course_document, set_road, write_course_json
 from .validate import run_all, print_report
 from .gripfit import CircuitGripData, fit_pooled_grip_model, load_course_ref
 from .reference import (
@@ -42,16 +41,6 @@ from .shiftfit import fit_shift_model
 # anyway (design 4.8: "fall back to the next-fastest lap" if a candidate's
 # reachability violation rate is too high to trust its telemetry/projection).
 MAX_REFERENCE_LAP_CANDIDATES = 5
-
-# Determined from measured lap-to-lap lateral scatter (design 4.5): median
-# raw p2/p98 full-width scatter on the 2026 Monaco GP race is only 0.16 m,
-# so the [8, 12] m floor/ceiling clamp dominates almost everywhere (>96% of
-# samples) regardless of k/margin -- Monaco has essentially one viable line
-# on most of the lap. k/margin only matter in the naturally-wider braking
-# and overtaking zones, where they let width rise above the 8 m floor
-# without extrapolating the (mostly near-zero) scatter unrealistically.
-DEFAULT_WIDTH_K = 1.6
-DEFAULT_WIDTH_MARGIN = 0.5
 
 
 def interp_periodic(target_s: np.ndarray, src_s: np.ndarray, src_values: np.ndarray, length: float) -> np.ndarray:
@@ -86,8 +75,6 @@ def main(argv: list[str] | None = None) -> int:
              f"{DEFAULT_SG_WINDOW_NARROW} is the measured value for Suzuka. Not safe for "
              "Monaco (see the same docstring).",
     )
-    gen.add_argument("--width-k", type=float, default=DEFAULT_WIDTH_K)
-    gen.add_argument("--width-margin", type=float, default=DEFAULT_WIDTH_MARGIN)
 
     fit = sub.add_parser(
         "fit-grip",
@@ -117,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
 
     road = sub.add_parser(
         "road-edges",
-        help="Update an existing course JSON's widths from the measured road edges, without telemetry (design 4.5.1)",
+        help="Update an existing course JSON's widths from the measured road edges, without telemetry (design 4.5)",
     )
     road.add_argument("--circuit", type=str, required=True, choices=sorted(CIRCUITS))
     road.add_argument(
@@ -138,28 +125,22 @@ def main(argv: list[str] | None = None) -> int:
     return 1
 
 
-def _apply_road_edges(doc: dict, circuit_id: str) -> bool:
-    """Put the measured road edges into a course document, if there are any."""
+def _measure_road(xyz: np.ndarray, circuit_id: str) -> tuple[np.ndarray, np.ndarray, str]:
+    """(width_left, width_right, attribution) from the measured road edges."""
     edges = load_road_edges(circuit_id)
-    if edges is None:
-        return False
-    samples = doc["samples"]
-    left, right, stats = measure_half_widths(np.column_stack([samples["x"], samples["y"], samples["z"]]), edges)
-    set_measured_widths(doc, left, right, edges.attribution)
+    left, right, stats = measure_half_widths(xyz, edges)
     alignment = stats["alignment"]
     print(f"  -> aligned: rotation={np.degrees(alignment.rotation):.3f} deg scale={alignment.scale:.5f}")
     print(f"  -> closest edge {stats['closest_edge']:.2f}m, {stats['raised']*100:.1f}% of samples raised to the minimum")
-    return True
+    return left, right, edges.attribution
 
 
 def _run_road_edges(args: argparse.Namespace) -> int:
     path = args.course_dir / f"{args.circuit}.json"
     doc = json.loads(path.read_text(encoding="utf-8"))
     print(f"Measuring road edges for {path}...")
-    if not _apply_road_edges(doc, args.circuit):
-        print(f"ERROR: no measured road edges for {args.circuit}", file=sys.stderr)
-        return 1
     samples = doc["samples"]
+    set_road(doc, *_measure_road(np.column_stack([samples["x"], samples["y"], samples["z"]]), args.circuit))
     gap = np.hypot(samples["x"][0] - samples["x"][-1], samples["y"][0] - samples["y"][-1]) - doc["ds"]
     all_passed = print_report(run_all(doc, max(0.0, float(gap)), CIRCUITS[args.circuit]))
     write_course_json(doc, path)
@@ -194,21 +175,8 @@ def _run_generate(args: argparse.Namespace) -> int:
     xyz = cl["xyz"]
     print(f"  -> {len(s)} samples, length={cl['length']:.2f}m, closure_gap={cl['closure_gap']:.4f}m")
 
-    print("Estimating width...")
-    half_left_raw, half_right_raw, _ = raw_half_widths(cl["d_buckets"])
-    calib = WidthCalibration(k=args.width_k, margin=args.width_margin)
-    width_left_ref, width_right_ref, clamp_stats = apply_calibration(
-        half_left_raw, half_right_raw, calib, circuit.width_min_m, circuit.width_max_m,
-    )
-    # d_buckets/z_buckets (and therefore width_left_ref/width_right_ref) are
-    # indexed by cl["ref_s"], the grid *before* reparameterize_uniform --
-    # not by cl["s"], the final exported grid (measured to differ by 14
-    # samples on real data). Interpolate onto the final grid so every
-    # exported sample array lines up with the same s.
-    width_left = interp_periodic(s, cl["ref_s"], width_left_ref, cl["length"])
-    width_right = interp_periodic(s, cl["ref_s"], width_right_ref, cl["length"])
-    print(f"  -> half_clamp_rate={clamp_stats['half_clamp_rate']*100:.2f}% "
-          f"full_clamp_rate={clamp_stats['full_clamp_rate']*100:.2f}%")
+    print("Measuring road edges...")
+    width_left, width_right, attribution = _measure_road(xyz, args.circuit)
 
     print("Computing geometry (curvature, grade)...")
     curvature = compute_curvature(xyz)
@@ -224,8 +192,7 @@ def _run_generate(args: argparse.Namespace) -> int:
     # Design 4.6: adopt lateral-regression bank only with sufficient, broad
     # significance. Measured on the 2026 Monaco GP race data: only ~15% of
     # the track even has enough lateral spread to attempt the regression at
-    # all (matches the width-calibration finding of near-zero lap-to-lap
-    # scatter almost everywhere, design 4.5), and even among that subset the
+    # all (laps scatter by almost nothing across most of the lap), and even among that subset the
     # median R^2 (~0.34) is weak-to-moderate, not a clear signal. This does
     # not clear the bar for adopting bank -- disabled, per design's default.
     bank_source = "disabled"
@@ -278,12 +245,8 @@ def _run_generate(args: argparse.Namespace) -> int:
         drivers_used=drivers_used,
         scale=scale,
         bank_source=bank_source,
-        width_k=calib.k,
-        width_margin=calib.margin,
         s=s,
         xyz=xyz,
-        width_left=width_left,
-        width_right=width_right,
         curvature=curvature,
         grade=grade,
         bank=bank,
@@ -296,9 +259,7 @@ def _run_generate(args: argparse.Namespace) -> int:
         reference_speed=reference_speed,
     )
 
-    print("Placing the measured road edges...")
-    if not _apply_road_edges(doc, args.circuit):
-        print("  -> none for this circuit, keeping the estimate")
+    set_road(doc, width_left, width_right, attribution)
 
     print("Validating...")
     results = run_all(doc, cl["closure_gap"], circuit)

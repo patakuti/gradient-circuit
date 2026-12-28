@@ -37,8 +37,13 @@ export interface AssistOutput {
 // still what confirms there's no mushiness/oscillation in practice.
 const K_D = 0.01; // 1/m^2
 const K_PSI = 0.2; // 1/m
-const PREVIEW_TIME_S = 0.5; // s, feedforward lookahead -- outruns steerRate's own lag
-const PREVIEW_MIN_M = 5; // m, floor so lookahead doesn't collapse to 0 at low/zero speed
+// Feedforward lookahead. Only as long as steerRate's own lag: any longer turns
+// in early and cuts the corner. Measured over two laps of each course (P39):
+// 0.5 s strayed up to 4.1 m from the racing line, into Monaco's inside
+// barriers now that they stand where the real ones do; 0.15 s stays within
+// 1.2 m, a little faster and with no more steering activity.
+const PREVIEW_TIME_S = 0.15; // s
+const PREVIEW_MIN_M = 3; // m, floor so lookahead doesn't collapse to 0 at low/zero speed
 
 // Caps the `d` fed into K_D before it reaches kappaTarget (design 6.14.1a,
 // P12 follow-up for "assist" mode's large-offset recovery). The

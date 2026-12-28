@@ -117,8 +117,8 @@ CLOSURE_TOLERANCE = DS  # design 4.4 step 7: gap must be < 1.0 m
 # data: 96.1% of all projected points have |d| < 5 m, matching the real
 # ~8-12 m track width; the remainder is a continuous tail up to 1227 m
 # caused by GPS dropout dead-reckoning drift (see module docstring), not
-# real driving. 12 m is a comfortable margin above design's own width-clamp
-# half-width bound (7 m, section 4.5) -- no genuine on-track (or slightly
+# real driving. 12 m is a comfortable margin above the
+# widest half of either road -- no genuine on-track (or slightly
 # off-line) point should exceed it, while the drift tail clearly does.
 MAX_PLAUSIBLE_OFFSET = 12.0
 
@@ -164,7 +164,7 @@ class RawCenterline:
     xyz: np.ndarray  # (N, 3) meters, Z-up
     tangent: np.ndarray  # (N, 3) unit
     normal: np.ndarray  # (N, 3) unit, horizontal, "left" of tangent
-    d_lateral_all: list[np.ndarray]  # per-sample arrays of all projected d values (for width.py)
+    d_lateral_all: list[np.ndarray]  # per-sample arrays of all projected d values
     length: float
 
 
@@ -761,7 +761,7 @@ def generate_centerline(
         # built during projection, before reparameterize_uniform changes the
         # sample count (measured: 3285 vs 3271 on real data -- these two
         # grids are close but not identical). Anything derived from them
-        # (e.g. width.py's per-sample arrays) must be interpolated from
+        # (e.g. the per-sample speeds) must be interpolated from
         # `ref_s` onto `final_s`/`s` before being exported alongside x/y/z;
         # see cli.py.
         "d_buckets": d_buckets,

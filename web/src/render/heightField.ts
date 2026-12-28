@@ -11,7 +11,7 @@ import type { Side } from "../course/facilities";
 import { trackBounds } from "./environment";
 import type { TrackLine } from "./placement";
 
-export const SEGMENT_M = 10; // the track, as straight pieces
+const SEGMENT_M = 10; // the track, as straight pieces
 const BLOCK_M = 96;
 const SKIRT_M = 6;
 
@@ -45,6 +45,8 @@ export class RoadIndex {
     segmentLength = SEGMENT_M,
   ) {
     const count = Math.round(track.length / segmentLength);
+    // The barriers swing in and out within a piece.
+    const widest = (s: number, side: Side): number => Math.max(...[0, 0.5, 1].map((t) => flatAt((s + (t * track.length) / count) % track.length, side)));
     for (let i = 0; i < count; i++) {
       const s = (i / count) * track.length;
       const a = track.sampleAt(s).position;
@@ -53,8 +55,8 @@ export class RoadIndex {
       this.segments.push({
         ...{ s, x: a.x, y: a.y, z: a.z, dx, dy, dz },
         lengthSq: dx * dx + dz * dz,
-        flatLeft: flatAt(s, "left"),
-        flatRight: flatAt(s, "right"),
+        flatLeft: widest(s, "left"),
+        flatRight: widest(s, "right"),
         farSq: 0,
       });
       const segment = this.segments[i];
