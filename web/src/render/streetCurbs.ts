@@ -14,7 +14,7 @@ import { curbShapeAt, type CurbShape } from "../sim/surface";
 import type { TrackSample } from "../sim/track";
 import { sweepMesh, type ProfilePoint, type Roadside } from "./placement";
 import { markGround } from "./scenery";
-import { createCurbGroundTexture, createHumpTexture, createStreetCurbTexture, STREET_CURB_PAIRS } from "./textures";
+import { createCurbGroundTexture, createHumpTexture, createCurbTexture, CURB_PAIRS } from "./textures";
 
 const STEP_M = 0.5;
 const RAMP_M = 0.22; // width of the slope up from the road
@@ -38,7 +38,7 @@ export function buildStreetCurbs(road: Roadside, curbs: StreetCurb[]): THREE.Gro
   const paintFor = ({ stripes: { red, white } }: StreetCurb): THREE.MeshStandardMaterial => {
     const share = red / (red + white);
     let material = paint.get(share);
-    if (!material) paint.set(share, (material = new THREE.MeshStandardMaterial({ map: createStreetCurbTexture(share), roughness: 0.72 })));
+    if (!material) paint.set(share, (material = new THREE.MeshStandardMaterial({ map: createCurbTexture(share), roughness: 0.72 })));
     return material;
   };
   const ground = { asphalt: createCurbGroundMaterial("asphalt"), terracotta: createCurbGroundMaterial("terracotta") };
@@ -81,7 +81,7 @@ export function buildStreetCurbs(road: Roadside, curbs: StreetCurb[]): THREE.Gro
             ];
           },
           paintFor(curb),
-          STREET_CURB_PAIRS * (curb.stripes.red + curb.stripes.white),
+          CURB_PAIRS * (curb.stripes.red + curb.stripes.white),
         ),
       ),
       markGround(

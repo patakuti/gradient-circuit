@@ -30,7 +30,7 @@ const SURFACE_REF_SPEED = 25; // [m/s] curb/grass/wall shake reaches full streng
 export interface SpeedEffectsState {
   speed: number; // [m/s]
   onCurb: boolean;
-  onGrass: boolean;
+  onLoose: boolean; // grass or gravel
   wallContact: boolean;
 }
 
@@ -56,7 +56,7 @@ export class SpeedEffects {
 
     const surface = Math.max(
       state.onCurb ? LEVEL_CURB : 0,
-      state.onGrass ? LEVEL_GRASS : 0,
+      state.onLoose ? LEVEL_GRASS : 0,
       state.wallContact ? LEVEL_WALL : 0,
     );
     const target = Math.max(LEVEL_ROAD * speedFrac ** 2, surface * Math.min(1, state.speed / SURFACE_REF_SPEED));

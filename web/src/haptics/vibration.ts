@@ -14,7 +14,7 @@ export interface VibrationState {
   // starts audio/engine.ts's cornering-scrub sound (design 6.15.8/P24).
   gripExceeded: boolean;
   onCurb: boolean;
-  onGrass: boolean;
+  onLoose: boolean; // grass or gravel
   wallContact: boolean;
 }
 
@@ -55,7 +55,7 @@ export function selectVibration(state: VibrationState): VibrationCue | null {
     const periodMs = (CURB_BUMP_PERIOD_M / Math.max(CURB_MIN_SPEED, state.speed)) * 1000;
     return { kind: "curb", onMs: CURB_ON_MS, offMs: Math.min(CURB_MAX_OFF_MS, Math.max(CURB_MIN_OFF_MS, periodMs - CURB_ON_MS)) };
   }
-  if (state.onGrass && state.speed >= GRASS_MIN_SPEED) return GRASS_CUE;
+  if (state.onLoose && state.speed >= GRASS_MIN_SPEED) return GRASS_CUE;
   if (state.gripExceeded) return GRIP_CUE;
   if (state.brake >= BRAKE_MIN_INPUT && state.speed >= BRAKE_MIN_SPEED) return BRAKE_CUE;
   return null;
