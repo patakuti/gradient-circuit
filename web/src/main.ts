@@ -28,7 +28,7 @@ import { MIN_VISIBLE_SLIP, tireSlip } from "./sim/tireSlip";
 import { updateGear, INITIAL_GEAR } from "./sim/shiftModel";
 import { curbRollPivotX, smoothChassisRoll, smoothCurbRoll, targetChassisRoll, targetCurbRoll } from "./render/bodyRoll";
 import { computeAssist, cornerGripSpeed, type DriveMode } from "./sim/autopilot";
-import { wheelSurfaceAt, type SurfaceKind } from "./sim/surface";
+import { isLoose, wheelSurfaceAt, type SurfaceKind } from "./sim/surface";
 import {
   KeyboardAxis,
   KeyboardBipolarAxis,
@@ -595,10 +595,11 @@ async function main() {
     tireSmoke.advance(dt);
     carVelocity.set(pose.forward.x, pose.forward.y, pose.forward.z).multiplyScalar(vehicle.speed);
     WHEEL_POSITIONS.forEach((wheel, i) => {
-      const onGrass = (wheel.x > 0 ? lastLeftKind : lastRightKind) === "grass";
+      const ground = wheel.x > 0 ? lastLeftKind : lastRightKind;
+      const digging = isLoose(ground);
       const sliding = wheel.front ? slip.front : slip.rear;
-      const smoke = onGrass || sliding < MIN_VISIBLE_SLIP ? 0 : sliding;
-      const dust = onGrass ? Math.min(1, vehicle.speed / 25) : 0;
+      const smoke = digging || sliding < MIN_VISIBLE_SLIP ? 0 : sliding;
+      const dust = digging ? Math.min(1, vehicle.speed / 25) : 0;
       wheelPosition
         .set(pose.position.x, pose.position.y, pose.position.z)
         .addScaledVector(pose.forward as THREE.Vector3, wheel.z)
@@ -606,7 +607,7 @@ async function main() {
       tireSmoke.emit(i, "smoke", smoke, wheelPosition, carVelocity, light, dt);
       tireSmoke.emit(i, "dust", dust, wheelPosition, carVelocity, light, dt);
       if (wheel.front) tireSmoke.emit(i, "spray", dust, wheelPosition, carVelocity, light, dt);
-      tireSmoke.emit(i, "clod", dust, wheelPosition, carVelocity, light, dt);
+      tireSmoke.emit(i, ground === "gravel" ? "stone" : "clod", dust, wheelPosition, carVelocity, light, dt);
     });
   }
 
@@ -635,11 +636,10 @@ async function main() {
       // design 6.4/6.13: surface is read fresh every physics step (not once
       // per frame) so a fast pass across the road edge can't skip it.
       const surface = wheelSurfaceAt(
-        courseOption.kind,
+        courseOption,
         stepSample,
         vehicle.lateralOffset,
         DEFAULT_VEHICLE_PARAMS.wheelTrackHalf,
-        courseOption.curbs,
       );
       // design 6.14.1: the assist never bypasses the vehicle model -- its
       // output is mixed into the same VehicleInput a human's keys produce,
@@ -705,10 +705,10 @@ async function main() {
     const tunnelDepth = tunnelDepthAt(vehicle.s, features);
     cameraManager.update(camera, pose, frameDt);
     const onCurb = lastLeftKind === "curb" || lastRightKind === "curb";
-    const onGrass = lastLeftKind === "grass" || lastRightKind === "grass";
+    const onLoose = isLoose(lastLeftKind) || isLoose(lastRightKind);
     speedEffects.apply(
       camera,
-      { speed: vehicle.speed, onCurb, onGrass, wallContact: lastWallContact },
+      { speed: vehicle.speed, onCurb, onLoose, wallContact: lastWallContact },
       paused ? 0 : frameDt,
     );
     controls.setActiveCamera(cameraManager.current.id);
@@ -768,7 +768,7 @@ async function main() {
         tunnelDepth,
         gripExceeded: lastGripExceeded,
         onCurb,
-        onGrass,
+        onLoose,
         wallContact: lastWallContact,
       });
       gauges.update(
@@ -782,7 +782,7 @@ async function main() {
           brake: brake.read(),
           gripExceeded: lastGripExceeded,
           onCurb,
-          onGrass,
+          onLoose,
           wallContact: lastWallContact,
         }),
         now,
@@ -826,11 +826,10 @@ async function main() {
                 cornerGripSpeed(
                   sample.curvature,
                   wheelSurfaceAt(
-                    courseOption.kind,
+                    courseOption,
                     sample,
                     vehicle.lateralOffset,
                     DEFAULT_VEHICLE_PARAMS.wheelTrackHalf,
-                    courseOption.curbs,
                   ).gripFactor,
                   DEFAULT_VEHICLE_PARAMS,
                 ),

@@ -155,7 +155,7 @@ export function buildScenery(
 ): THREE.Group {
   const group = new THREE.Group();
   group.name = "scenery";
-  const roadside = new Roadside(track, course.kind, course.curbs);
+  const roadside = new Roadside(track, course);
   const build = course.kind === "street" ? buildCityScenery : buildCircuitScenery;
   group.add(build(renderer, roadside, course));
   enableShadows(group);

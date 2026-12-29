@@ -8,7 +8,7 @@
  * committed, not produced at runtime.
  */
 
-import { MONACO_CURBS, type StreetCurb } from "./curbs";
+import { MONACO_CURBS, SUZUKA_VERGE, type CircuitVerge, type StreetCurb } from "./curbs";
 import { MONACO_FACILITIES, SUZUKA_FACILITIES, type CircuitFacilities, type StreetFacilities } from "./facilities";
 
 export type CourseKind = "street" | "circuit";
@@ -33,8 +33,10 @@ export interface CourseOption {
   label: string;
   kind: CourseKind;
   features?: CourseFeature[];
-  /** Curbs at single corners (design 6.13.6), read by sim/surface.ts and the scenery alike. */
+  /** Curbs of a `kind: "street"` course (design 6.13.6), read by sim/surface.ts and the scenery alike. */
   curbs?: StreetCurb[];
+  /** Curbs and ground beside the road for `kind: "circuit"` (design 6.13.7), shared in the same way. */
+  verge?: CircuitVerge;
   /** Trackside facilities; `kind: "circuit"` only (design 6.7.5). */
   facilities?: CircuitFacilities;
   /** The same for `kind: "street"` (design 6.7.6). */
@@ -101,6 +103,7 @@ export const COURSE_CATALOG: CourseOption[] = [
       cloudCover: 0.6,
       groundBounceColor: 0x5b5c4e,
     },
+    verge: SUZUKA_VERGE,
     facilities: SUZUKA_FACILITIES,
   },
 ];

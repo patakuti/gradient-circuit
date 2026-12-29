@@ -8,10 +8,8 @@
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import type { CourseKind } from "../course/catalog";
-import type { StreetCurb } from "../course/curbs";
 import type { Side, SideRange } from "../course/facilities";
-import { barrierOffsetAt } from "../sim/surface";
+import { barrierOffsetAt, type RoadsideSpec } from "../sim/surface";
 import type { Track, TrackSample } from "../sim/track";
 import type { Vec3 } from "../sim/vec";
 
@@ -26,8 +24,7 @@ export class Roadside implements TrackLine {
 
   constructor(
     private readonly track: Track,
-    private readonly kind: CourseKind,
-    private readonly curbs: StreetCurb[] = [],
+    private readonly course: RoadsideSpec,
   ) {
     ({ length: this.length, count: this.count, ds: this.ds } = track);
   }
@@ -42,7 +39,7 @@ export class Roadside implements TrackLine {
 
   /** [m] from the centerline to the barrier's face. */
   barrierAt(sample: TrackSample, side: Side): number {
-    return barrierOffsetAt(this.kind, sample, side, this.curbs);
+    return barrierOffsetAt(this.course, sample, side);
   }
 }
 

@@ -21,7 +21,7 @@ export interface VehicleAudioState extends EngineVoiceState {
   // than sim/surface.ts's SurfaceKind -- this module has no sim/ import
   // (design 6.1), so main.ts derives these from surfaceAt()'s result.
   onCurb: boolean;
-  onGrass: boolean;
+  onLoose: boolean; // grass or gravel
   wallContact: boolean;
 }
 
@@ -34,9 +34,8 @@ const BRAKE_SOUND_MIN_SPEED = 3; // [m/s] (~11 km/h); brake sound fades to 0 bel
 // than steady noise, since a real curb is a row of raised stripes, not a
 // continuous surface. The LFO's period is tied to speed so the thump rate
 // matches how fast the stripes actually pass under the car; the 4 m period
-// matches one red + one white block of render/curb.ts (kept as a separate
-// constant here -- design 6.1 keeps audio/ independent of render/, so this
-// is a second copy, not a shared import).
+// was chosen by ear and is longer than the drawn blocks, whose real rate
+// would blur into a hum at speed.
 const CURB_BUMP_PERIOD_M = 4;
 const CURB_BASE_LEVEL = 0.08;
 const CURB_LFO_DEPTH = 0.08;
@@ -259,7 +258,7 @@ export class EngineAudio {
 
     const grassSpeedFactor = Math.min(1, state.speed / GRASS_SPEED_REF);
     this.grassGain.gain.setTargetAtTime(
-      state.onGrass ? GRASS_BASE_LEVEL + GRASS_SPEED_LEVEL * grassSpeedFactor : 0,
+      state.onLoose ? GRASS_BASE_LEVEL + GRASS_SPEED_LEVEL * grassSpeedFactor : 0,
       now,
       PARAM_SMOOTHING_S,
     );

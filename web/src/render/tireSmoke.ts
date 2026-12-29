@@ -1,5 +1,5 @@
 /**
- * Smoke from sliding tires and dust from the grass: camera-facing puffs that
+ * Smoke from sliding tires and dust from grass and gravel: camera-facing puffs that
  * stay behind in the world and drift.
  *
  * Design ref: 02_design.md section 6.7.4. A puff's motion is computed in the
@@ -9,7 +9,7 @@
 import * as THREE from "three";
 import { createSmokeTexture } from "./textures";
 
-export type PuffKind = "smoke" | "dust" | "spray" | "clod";
+export type PuffKind = "smoke" | "dust" | "spray" | "clod" | "stone";
 
 interface PuffStyle {
   colors: THREE.Color[];
@@ -51,6 +51,12 @@ const STYLES: Record<PuffKind, PuffStyle> = {
     colors: [new THREE.Color(0x3c5226), new THREE.Color(0x4a3a24), new THREE.Color(0x2f2618)],
     opacity: 1, perSecond: 16, life: 1, size: [0.05, 0.09],
     carry: 0.9, drag: 0.5, rise: 3.5, spread: 2.5, gravity: 9.8, nearFade: [0.3, 0.8],
+  },
+  // The same from a gravel bed.
+  stone: {
+    colors: [new THREE.Color(0xa79c8a), new THREE.Color(0x7d7468), new THREE.Color(0xc0b6a4)],
+    opacity: 1, perSecond: 26, life: 0.9, size: [0.03, 0.05],
+    carry: 0.85, drag: 0.4, rise: 3, spread: 3, gravity: 9.8, nearFade: [0.3, 0.8],
   },
 };
 const FULL_CAPACITY = 512;
