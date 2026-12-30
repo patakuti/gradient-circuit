@@ -1,8 +1,8 @@
 name: Build Android APK
 
-# Design ref: 02_design.md section 6.17.3. Builds an unsigned debug APK
-# (no Play Store distribution, no release signing -- design 6.17.3) and
-# attaches it to the pushed tag's GitHub Release.
+# Design ref: 02_design.md sections 6.17.3/6.17.4. Builds a debug APK (no Play
+# Store distribution), signs it with the project's own fixed key so that it
+# installs over earlier ones, and attaches it to the pushed tag's GitHub Release.
 
 on:
   push:
@@ -54,9 +54,35 @@ jobs:
         working-directory: web
         run: npx cap sync android
 
+      # Never falls back to the runner's throwaway debug key: an APK signed
+      # with that can't be installed over the previous one.
       - name: Build debug APK
         working-directory: web/android
-        run: ./gradlew assembleDebug --console=plain
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Set the ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD repository secrets"
+            exit 1
+          fi
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/distribution.keystore"
+          trap 'rm -f "$ANDROID_KEYSTORE_FILE"' EXIT
+          (umask 077; printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE_FILE")
+          ./gradlew assembleDebug --no-daemon --console=plain
+
+      - name: Check the APK's signing certificate
+        env:
+          # Public: anyone can read it from the APK.
+          EXPECTED_SHA256: 5debf8f0465d2ef33bffea25f5ebe554ca1000cfc5d1b22998fb4b2ab8cc71c8
+        run: |
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          certs="$("$apksigner" verify --print-certs web/android/app/build/outputs/apk/debug/app-debug.apk)"
+          echo "$certs"
+          if ! grep -q "certificate SHA-256 digest: $EXPECTED_SHA256" <<< "$certs"; then
+            echo "::error::The APK is not signed with the distribution key"
+            exit 1
+          fi
 
       # Manual runs (workflow_dispatch) have no tag to attach a Release to,
       # so keep the APK as a workflow artifact instead.
