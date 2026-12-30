@@ -24,8 +24,7 @@ interface Bone {
   color: THREE.Color;
 }
 
-const NAVY = new THREE.Color(0x141f47);
-const GRAY = new THREE.Color(0x3a3d45);
+// One light color from wrist to fingertips, to stand out from the dark wheel.
 const WHITE = new THREE.Color(0xd9dade);
 const RED = new THREE.Color(0xa30d15);
 
@@ -49,13 +48,13 @@ function bones(): Bone[] {
     const reach = [0.0, 0.003, 0.001, -0.005][i];
     const thick = [0.0102, 0.0106, 0.0102, 0.0092][i];
     chain(WHITE, [0.034, -0.026 + (1.5 - i) * 0.004, -0.032, 0.014], [0.0335, y - 0.003, -0.004, 0.0125]);
-    chain(NAVY, [0.0325, y - 0.002, 0.002, 0.0118], [0.022, y, 0.0215 + reach * 0.5, thick], [-0.002, y + 0.001, 0.0275 + reach, thick * 0.96]);
-    chain(GRAY, [-0.002, y + 0.001, 0.0275 + reach, thick * 0.96], [-0.02, y + 0.001, 0.0195 + reach, thick * 0.88]);
+    chain(WHITE, [0.0325, y - 0.002, 0.002, 0.0118], [0.022, y, 0.0215 + reach * 0.5, thick], [-0.002, y + 0.001, 0.0275 + reach, thick * 0.96]);
+    chain(WHITE, [-0.002, y + 0.001, 0.0275 + reach, thick * 0.96], [-0.02, y + 0.001, 0.0195 + reach, thick * 0.88]);
   });
   // Ball of the thumb, and the thumb lying along the front of the grip.
   chain(WHITE, [0.032, -0.036, -0.036, 0.018], [0.022, -0.014, -0.027, 0.0155]);
-  chain(NAVY, [0.022, -0.014, -0.027, 0.0148], [0.009, 0.013, -0.0285, 0.0118]);
-  chain(GRAY, [0.009, 0.013, -0.0285, 0.0118], [-0.006, 0.034, -0.0245, 0.0102]);
+  chain(WHITE, [0.022, -0.014, -0.027, 0.0148], [0.009, 0.013, -0.0285, 0.0118]);
+  chain(WHITE, [0.009, 0.013, -0.0285, 0.0118], [-0.006, 0.034, -0.0245, 0.0102]);
   // Wrist and cuff.
   chain(WHITE, [0.034, -0.032, -0.034, 0.02], [0.036, -0.046, -0.042, 0.0215]);
   chain(RED, [0.036, -0.047, -0.0425, 0.0235], [WRIST.x, WRIST.y, WRIST.z, 0.0255]);
