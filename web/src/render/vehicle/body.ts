@@ -20,6 +20,7 @@ import {
   type Section,
   type WingStation,
 } from "./loft";
+import { mirrorHousing } from "./mirrors";
 import { decalMaterial, textTexture, type CarMaterials } from "./materials";
 
 export type AddPart = (material: THREE.Material, ...geometries: THREE.BufferGeometry[]) => void;
@@ -280,16 +281,9 @@ function addHalo(add: AddPart, materials: CarMaterials): void {
 
 function addMirrors(add: AddPart, materials: CarMaterials): void {
   for (const side of SIDES) {
-    const x = side * 0.57;
-    add(materials.paint, ...loft([
-      { z: 0.86, x, halfWidth: 0.06, bottom: 0.745, top: 0.79, power: 2.4 },
-      { z: 0.81, x, halfWidth: 0.1, bottom: 0.725, top: 0.808, power: 3.4 },
-      { z: 0.74, x, halfWidth: 0.108, bottom: 0.72, top: 0.812, power: 4.5 },
-    ]));
-    // Tilted up a little, so it reflects the sky behind.
-    const glass = new THREE.CircleGeometry(1, 32).scale(0.098, 0.038, 1).rotateY(Math.PI).rotateX(0.3);
-    add(materials.mirror, glass.translate(x, 0.766, 0.727));
-    add(materials.carbon, strut(v(side * 0.26, 0.56, 0.86), v(side * 0.5, 0.735, 0.81), 0.02, 0.3));
+    const housing = mirrorHousing(side);
+    add(materials.paint, ...loft(housing));
+    add(materials.carbon, strut(v(side * 0.26, 0.56, 0.86), v(side * 0.5, 0.69, 0.81), 0.02, 0.3));
   }
 }
 

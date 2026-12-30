@@ -338,6 +338,7 @@ async function main() {
     pipeline.setQuality(preset);
     environment.setQuality(preset);
     tireSmoke.setCapacity(preset.smokePuffs);
+    vehicleMesh.mirrors.interval = preset.mirrorInterval;
     setFoliageDensity(scenery, preset.foliage);
   }
   applyQuality(loadQuality()); // after the whole scene is assembled (design 6.7.3)
@@ -476,10 +477,6 @@ async function main() {
           : null,
         onMenuToggle: (open) => {
           paused = open;
-          // The settings panel (ui/controls.ts) is vertically centered on
-          // the right and would otherwise sit on top of the top-right
-          // gauges (P19 follow-up, found via emulator screenshot).
-          gauges.setVisible(!open);
         },
       }
     : null;
@@ -712,6 +709,9 @@ async function main() {
       paused ? 0 : frameDt,
     );
     controls.setActiveCamera(cameraManager.current.id);
+    // Hidden while the touch menu is open, which would lie on top of them
+    // (P19 follow-up), and where the steering wheel shows the same.
+    gauges.setVisible(!paused && cameraManager.current.id !== "cockpit");
 
     // design 6.8: same position/orientation technique as the camera rigs
     // (chaseRig.ts/cockpitRig.ts) -- set `up` before lookAt so it uses ours.
@@ -854,6 +854,7 @@ async function main() {
     vehicleMesh.setSkyLight(light);
     if (!paused) updateTireEffects(pose, light, frameDt);
     environment.update(tunnelDepth);
+    vehicleMesh.mirrors.render(renderer, scene);
     pipeline.render(tunnelDepth, paused ? 0 : frameDt);
   }
   animate();

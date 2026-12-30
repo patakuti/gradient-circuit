@@ -127,6 +127,11 @@ export function loft(sections: Section[], openFront = false, stepM = 0.05): THRE
   return parts;
 }
 
+/** Flat face across a section, looking back; `inset` shrinks it all around. */
+export function backFace(section: Section, inset: number): THREE.BufferGeometry {
+  return cap(ring({ ...section, halfWidth: section.halfWidth - inset, bottom: section.bottom + inset, top: section.top - inset }), true);
+}
+
 /** An intake in the open front of a body: rounded lip, and a duct leading `depth` inside. */
 export function mouth(section: Section, wall: number, depth: number): { lip: THREE.BufferGeometry; duct: THREE.BufferGeometry[] } {
   const inset = (by: number, z: number) =>

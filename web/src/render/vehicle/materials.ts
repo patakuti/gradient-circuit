@@ -354,7 +354,7 @@ export function createCarMaterials(): CarMaterials {
     visor: lacquer({ color: 0x2a1c06, metalness: 0.95, roughness: 0.08 }),
     screen: lacquer({ color: 0x20252c, roughness: 0.05, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }),
     suit: standard({ color: 0x15244f, roughness: 0.95 }),
-    glove: standard({ color: 0xb9bcc2, roughness: 0.9 }),
+    glove: standard({ roughness: 0.85, vertexColors }),
     belt: standard({ color: 0xa30d15, roughness: 0.8 }),
     brakeDisc: standard({ color: 0x3a3a3c, roughness: 0.5, metalness: 0.6, emissive: 0xff4a08, emissiveIntensity: 0 }),
     rearLight: standard({ color: 0x3d0000, roughness: 0.3, emissive: 0xff0000, emissiveMap: ledTexture(), emissiveIntensity: 0.1 }),

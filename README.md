@@ -111,11 +111,11 @@ The current surface is shown in the desktop HUD. Curbs cost some grip and tilt t
 
 - **Grip** in corners rises with speed (`min(a0 + k*v^2, a_cap)`). The coefficients come from a [fit against real telemetry](#real-telemetry-fit-for-the-vehicle-grip-model).
 - **Auto's target speed** is the lesser of that grip limit and the speed profile of the race's fastest clean lap, stored in `course/*.json`. The `?debug=1` overlay shows both speeds (reference/target).
-- **Gear (1st–8th) and engine RPM** follow from your speed; there's no manual shifting. The mapping and the shift points were [measured from real telemetry](#real-telemetry-fit-for-gearrpm). A tachometer and speedometer are at the bottom right.
+- **Gear (1st–8th) and engine RPM** follow from your speed; there's no manual shifting. The mapping and the shift points were [measured from real telemetry](#real-telemetry-fit-for-gearrpm). A tachometer and speedometer are at the bottom right in the chase view; in the cockpit view, the steering wheel shows them instead.
 
 ### Car
 
-The car is an original open-wheeler, generated in code and not modeled after any real team; the names on it are made up. The front wheels turn with your steering, and all four roll with your speed. Under braking the rear light comes on and the brake discs glow. At speed the lettering on the tires blurs. In the cockpit view the driver's hands turn the steering wheel, whose display shows gear, speed and RPM, with shift lights above it. In the chase view the body leans toward the outside of a turn, and the whole car lifts on whichever side rides a curb.
+The car is an original open-wheeler, generated in code and not modeled after any real team; the names on it are made up. The front wheels turn with your steering, and all four roll with your speed. Under braking the rear light comes on and the brake discs glow. At speed the lettering on the tires blurs. In the cockpit view the driver's hands turn the steering wheel, whose display shows gear, speed and RPM, with shift lights above it, and the mirrors show the road behind. In the chase view the body leans toward the outside of a turn, and the whole car lifts on whichever side rides a curb.
 
 ### Sound
 

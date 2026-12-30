@@ -3,6 +3,7 @@
  */
 
 import * as THREE from "three";
+import { buildGloves, WRIST } from "./glove";
 import { strut } from "./loft";
 import type { CarMaterials } from "./materials";
 import { mergeGroup } from "./merge";
@@ -59,26 +60,6 @@ function buildHead(materials: CarMaterials): THREE.Group {
   return head;
 }
 
-/** A gloved hand closed around an upright grip at the origin, seen from the driver's side (-z). */
-function addHand(add: (material: THREE.Material, geometry: THREE.BufferGeometry) => void, materials: CarMaterials, side: number): void {
-  const at = (x: number, y: number, z: number) => v(side * (HAND_X + x), y, z);
-  // Back of the hand, outside the grip.
-  add(materials.glove, new THREE.SphereGeometry(1, 20, 14).scale(0.024, 0.05, 0.036).translate(side * (HAND_X + 0.022), 0.002, -0.012));
-  for (let i = 0; i < 4; i++) {
-    // Each finger bends around the front of the grip and back toward the center.
-    const y = 0.034 - i * 0.021;
-    const finger = new THREE.CatmullRomCurve3([at(0.026, y, 0.008), at(0.012, y, 0.032), at(-0.014, y - 0.002, 0.03), at(-0.028, y - 0.003, 0.01)]);
-    add(materials.glove, new THREE.TubeGeometry(finger, 12, 0.0105, 8));
-    add(materials.glove, new THREE.SphereGeometry(0.0105, 8, 8).translate(side * (HAND_X - 0.028), y - 0.003, 0.01));
-  }
-  const thumb = new THREE.CatmullRomCurve3([at(0.018, 0.012, -0.034), at(-0.006, 0.03, -0.036), at(-0.03, 0.042, -0.026)]);
-  add(materials.glove, new THREE.TubeGeometry(thumb, 10, 0.012, 8));
-  add(materials.glove, new THREE.SphereGeometry(0.012, 8, 8).translate(side * (HAND_X - 0.03), 0.042, -0.026));
-  // Knuckle pad and cuff.
-  add(materials.belt, new THREE.SphereGeometry(1, 14, 10).scale(0.012, 0.034, 0.024).translate(side * (HAND_X + 0.038), 0.004, -0.012));
-  add(materials.belt, strut(at(0.02, -0.03, -0.035), at(0.026, -0.055, -0.06), 0.031));
-}
-
 function buildSteeringWheel(materials: CarMaterials): { wheel: THREE.Group; lights: THREE.Mesh[]; display: Display } {
   const wheel = new THREE.Group();
   const add = (material: THREE.Material, geometry: THREE.BufferGeometry) => wheel.add(new THREE.Mesh(geometry, material));
@@ -99,10 +80,11 @@ function buildSteeringWheel(materials: CarMaterials): { wheel: THREE.Group; ligh
   body.lineTo(-0.146, 0.05);
   body.quadraticCurveTo(-0.142, 0.066, -0.115, 0.068);
   add(materials.carbon, new THREE.ExtrudeGeometry(body, { depth: 0.018, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2 }).translate(0, 0, -0.009));
+  const gloves = buildGloves();
   for (const side of [-1, 1]) {
     const grip = new THREE.CatmullRomCurve3([v(side * 0.135, 0.054, 0), v(side * 0.156, 0.045, 0), v(side * HAND_X, 0, 0), v(side * 0.154, -0.045, 0), v(side * 0.128, -0.062, 0)]);
     add(materials.black, new THREE.TubeGeometry(grip, 28, 0.0165, 12));
-    addHand(add, materials, side);
+    add(materials.glove, (side > 0 ? gloves.left : gloves.right).translate(side * HAND_X, 0, 0));
     // Shift paddle behind the wheel.
     add(materials.metal, new THREE.BoxGeometry(0.06, 0.05, 0.004).translate(side * 0.1, 0.005, 0.035));
   }
@@ -221,7 +203,7 @@ export function buildCockpit(materials: CarMaterials): Cockpit {
     mesh.add(stripe);
     mesh.position.copy(elbow);
     group.add(mesh);
-    return { mesh, wrist: v(side * (HAND_X + 0.026), -0.052, -0.058) };
+    return { mesh, wrist: v(side * (HAND_X + WRIST.x), WRIST.y, WRIST.z) };
   });
   group.add(mergeGroup(body), head);
 

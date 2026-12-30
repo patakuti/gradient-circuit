@@ -14,6 +14,7 @@ import { addBody } from "./vehicle/body";
 import { bakeOcclusion } from "./vehicle/occlusion";
 import { buildCockpit } from "./vehicle/cockpit";
 import { createCarMaterials } from "./vehicle/materials";
+import { Mirrors } from "./vehicle/mirrors";
 import { mergeGroup, PartCollector } from "./vehicle/merge";
 import { buildBrake, buildSpinning, FRONT_TIRE_WIDTH, REAR_TIRE_WIDTH, WHEEL_RADIUS } from "./vehicle/wheels";
 
@@ -57,6 +58,7 @@ export interface VehicleMeshHandles {
   wheelAxles: [THREE.Group, THREE.Group, THREE.Group, THREE.Group];
   /** Scales how strongly the sky lights and reflects in the car (1 = open air, lower in tunnels, design 6.7.3). */
   setSkyLight(intensity: number): void;
+  mirrors: Mirrors;
   /** Steering wheel, driver, brake glow and rear light (design 6.8.3). */
   update(state: VehicleDisplayState): void;
 }
@@ -120,7 +122,8 @@ export function buildVehicleMesh(envMap: THREE.Texture): VehicleMeshHandles {
   bakeOcclusion(bodyMeshes);
   chassis.add(...bodyMeshes);
   const cockpit = buildCockpit(materials);
-  chassis.add(cockpit.group);
+  const mirrors = new Mirrors(materials);
+  chassis.add(cockpit.group, mirrors.group);
 
   const frontSteerPivots: THREE.Group[] = [];
   const wheelAxles = WHEEL_POSITIONS.map(({ x, z, front, width }) => {
@@ -148,6 +151,7 @@ export function buildVehicleMesh(envMap: THREE.Texture): VehicleMeshHandles {
   let brakeHeat = 0;
   return {
     group,
+    mirrors,
     setSkyLight(intensity: number) {
       for (const material of litMaterials) material.envMapIntensity = intensity;
     },
@@ -158,6 +162,7 @@ export function buildVehicleMesh(envMap: THREE.Texture): VehicleMeshHandles {
       materials.spunSidewall.opacity = blur;
       materials.spunSpokes.opacity = blur * 0.55;
       cockpit.head.visible = !cockpitView;
+      mirrors.setActive(cockpitView);
       materials.rearLight.emissiveIntensity = brake > 0.1 ? 1.6 : 0.1;
       const rate = brake > brakeHeat ? BRAKE_HEAT_RATE : BRAKE_COOL_RATE;
       brakeHeat += (brake - brakeHeat) * Math.min(1, rate * dt);
