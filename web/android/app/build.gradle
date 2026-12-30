@@ -16,7 +16,26 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Design ref: 02_design.md section 6.17.4. The APKs built by GitHub Actions
+    // all use one key, so that each can be installed over the last. Without it
+    // (any other machine) debug builds keep Gradle's own debug key.
+    def distributionKeystore = System.getenv("ANDROID_KEYSTORE_FILE")
+    if (distributionKeystore) {
+        signingConfigs {
+            distribution {
+                storeFile file(distributionKeystore)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias "gradient-circuit"
+                keyPassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (distributionKeystore) {
+                signingConfig signingConfigs.distribution
+            }
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
