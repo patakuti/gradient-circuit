@@ -115,7 +115,7 @@ The current surface is shown in the desktop HUD. Curbs cost some grip and tilt t
 
 ### Car
 
-The car model is generated in code and not modeled after any real team. The front wheels turn with your steering, and all four roll with your speed. In the chase view the body leans toward the outside of a turn, and the whole car lifts on whichever side rides a curb.
+The car is an original open-wheeler, generated in code and not modeled after any real team; the names on it are made up. The front wheels turn with your steering, and all four roll with your speed. Under braking the rear light comes on and the brake discs glow. In the cockpit view you see the driver's hands turn the steering wheel, with shift lights that follow the engine RPM. In the chase view the body leans toward the outside of a turn, and the whole car lifts on whichever side rides a curb.
 
 ### Sound
 

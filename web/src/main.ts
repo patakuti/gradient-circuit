@@ -749,6 +749,13 @@ async function main() {
     // gear/RPM never feed back into stepVehicle (requirement 4.9).
     const shift = updateGear(currentGear, vehicle.speed, DEFAULT_SHIFT_PARAMS);
     currentGear = shift.gear;
+    vehicleMesh.update({
+      steer: vehicle.steer,
+      brake: appliedBrake,
+      rpmFraction: shift.rpm / DEFAULT_SHIFT_PARAMS.redlineRpm,
+      cockpitView: cameraManager.current.id === "cockpit",
+      dt: paused ? 0 : frameDt,
+    });
     // Paused: skip the engine/tire audio, gauge updates, and wheel-roll
     // animation too, so they freeze with the drive instead of still
     // revving/spinning to whatever the driver's tilt/pedal happens to read
