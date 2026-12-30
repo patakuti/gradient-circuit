@@ -90,34 +90,6 @@ export function bumps(height: Float32Array, size = TEXTURE_SIZE): Uint8Array {
 }
 
 /**
- * Race-number decal for the car's nose sides (design 6.8.1) -- a plain
- * white disc with a dark numeral, not any real team's number-plate style.
- */
-export function createNumberDecalTexture(digits: string): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = TEXTURE_SIZE;
-  canvas.height = TEXTURE_SIZE;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("2D canvas context unavailable");
-
-  ctx.clearRect(0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
-  ctx.fillStyle = "#f2f2f2";
-  ctx.beginPath();
-  ctx.arc(TEXTURE_SIZE / 2, TEXTURE_SIZE / 2, TEXTURE_SIZE * 0.46, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = "#1a1a1a";
-  ctx.font = `bold ${TEXTURE_SIZE * 0.55}px sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(digits, TEXTURE_SIZE / 2, TEXTURE_SIZE * 0.54);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-/**
  * Tileable wave normal map for the harbor (design 6.7.3): a sum of sine
  * waves whose wave numbers are whole cycles per tile, so it repeats without
  * a seam.

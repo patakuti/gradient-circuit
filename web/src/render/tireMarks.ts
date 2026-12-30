@@ -8,7 +8,7 @@
  */
 
 import * as THREE from "three";
-import { TIRE_WIDTH, WHEEL_POSITIONS } from "./vehicleMesh";
+import { WHEEL_POSITIONS } from "./vehicleMesh";
 import { MIN_VISIBLE_SLIP, type TireSlip } from "../sim/tireSlip";
 import type { Track } from "../sim/track";
 import type { RoadWear, Zone } from "./roadWear";
@@ -19,6 +19,7 @@ const MARK_COLOR = new THREE.Color(0x0b0b0c);
 const LIFT_M = 0.004;
 const TEXTURE_TILE_M = 6;
 const TRACK_HALF_M = WHEEL_POSITIONS[0].x;
+const OLD_MARK_WIDTH_M = 0.32; // left by other cars, between our front and rear widths
 
 const METERS_PER_BRAKING_MARK = 5;
 const METERS_PER_TRACTION_MARK = 9;
@@ -114,11 +115,11 @@ export function buildOldTireMarks(track: Track, wear: RoadWear): THREE.Mesh {
       const s = (mark.row + i) * track.ds;
       const d = mark.d + mark.drift * t * t;
       const { widthLeft, widthRight } = track.sampleAt(s);
-      const onRoad = Math.min(widthLeft - d, widthRight + d) > TIRE_WIDTH / 2;
+      const onRoad = Math.min(widthLeft - d, widthRight + d) > OLD_MARK_WIDTH_M / 2;
       const opacity = (onRoad ? mark.opacity : 0) * THREE.MathUtils.smoothstep(t, 0, 0.25) * (1 - THREE.MathUtils.smoothstep(t, 0.85, 1));
       const v = (mark.row + i * track.ds) / TEXTURE_TILE_M;
-      vertices.write(next, track, s, d + TIRE_WIDTH / 2, 1, v, opacity);
-      vertices.write(next + 1, track, s, d - TIRE_WIDTH / 2, 0, v, opacity);
+      vertices.write(next, track, s, d + OLD_MARK_WIDTH_M / 2, 1, v, opacity);
+      vertices.write(next + 1, track, s, d - OLD_MARK_WIDTH_M / 2, 0, v, opacity);
       if (i < mark.rows) indices.push(next, next + 1, next + 2, next + 1, next + 3, next + 2);
       next += 2;
     }
@@ -183,12 +184,12 @@ export class TireTrails {
       const step = Math.hypot(point.s - from.s, point.d - from.d);
       if (step < TRAIL_STEP_M) return;
       point.length = from.length + step;
-      this.addSegment(from, point);
+      this.addSegment(from, point, wheel.width);
       this.last[i] = point;
     });
   }
 
-  private addSegment(from: TrailPoint, to: TrailPoint): void {
+  private addSegment(from: TrailPoint, to: TrailPoint, width: number): void {
     // A long step (high speed, low frame rate) would cut across the road's
     // bends and crests, so follow it row by row.
     const pieces = Math.ceil((to.s - from.s) / this.track.ds) || 1;
@@ -199,8 +200,8 @@ export class TireTrails {
         const d = THREE.MathUtils.lerp(from.d, to.d, t);
         const v = THREE.MathUtils.lerp(from.length, to.length, t) / TEXTURE_TILE_M;
         const opacity = THREE.MathUtils.lerp(from.opacity, to.opacity, t);
-        this.vertices.write(first + row * 2, this.track, s, d + TIRE_WIDTH / 2, 1, v, opacity);
-        this.vertices.write(first + row * 2 + 1, this.track, s, d - TIRE_WIDTH / 2, 0, v, opacity);
+        this.vertices.write(first + row * 2, this.track, s, d + width / 2, 1, v, opacity);
+        this.vertices.write(first + row * 2 + 1, this.track, s, d - width / 2, 0, v, opacity);
       }
       this.vertices.markChanged(first, 4);
       this.next = (this.next + 1) % TRAIL_SEGMENTS;
