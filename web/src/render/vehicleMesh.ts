@@ -11,6 +11,7 @@ import * as THREE from "three";
 import { createContactShadowTexture } from "./textures";
 import { enableShadows } from "./scenery";
 import { addBody } from "./vehicle/body";
+import { bakeOcclusion } from "./vehicle/occlusion";
 import { buildCockpit } from "./vehicle/cockpit";
 import { createCarMaterials } from "./vehicle/materials";
 import { mergeGroup, PartCollector } from "./vehicle/merge";
@@ -21,10 +22,10 @@ export { WHEEL_RADIUS };
 const ROLL_CENTER_HEIGHT = WHEEL_RADIUS; // chassis roll axis at axle height, display-only choice (design 6.8.2)
 // Wheel centers; matches sim/'s wheelTrackHalf (kept in sync by hand, design 6.1).
 const WHEEL_X = 0.94;
-const WHEEL_Z = 1.6;
+const WHEEL_Z = 1.75;
 
 /** Car-local box around everything visible of the car, excluding the road under it (design 6.6.1's motion blur). */
-export const VEHICLE_BOUNDS = new THREE.Box3(new THREE.Vector3(-1.16, 0.03, -2.55), new THREE.Vector3(1.16, 1.26, 2.62));
+export const VEHICLE_BOUNDS = new THREE.Box3(new THREE.Vector3(-1.16, 0.03, -2.8), new THREE.Vector3(1.16, 1.28, 2.85));
 
 /** Where the tires touch the road, car-local: +x = left, +z = forward (render/tireMarks.ts, smoke). */
 export const WHEEL_POSITIONS = [
@@ -39,6 +40,8 @@ export interface VehicleDisplayState {
   steer: number; // -1..1, positive = left
   brake: number; // 0..1, as applied to the car
   rpmFraction: number; // engine speed / redline
+  gear: number;
+  speed: number; // [m/s]
   cockpitView: boolean;
   dt: number; // [s], 0 while paused
 }
@@ -62,10 +65,13 @@ export interface VehicleMeshHandles {
 const BRAKE_HEAT_RATE = 3; // 1/s
 const BRAKE_COOL_RATE = 0.8; // 1/s
 
+// Wheel speed over which lettering and spokes turn into a blur.
+const SPIN_BLUR_RAD_S = [12, 60] as const;
+
 // Contact shadow (design 6.7.3): shadow maps only block the sun, so without
 // this the ground right under the floor would still get full sky light.
 const CONTACT_SHADOW_WIDTH = 2.5;
-const CONTACT_SHADOW_LENGTH = 5.4;
+const CONTACT_SHADOW_LENGTH = 6;
 const CONTACT_SHADOW_OPACITY = 0.7;
 const CONTACT_SHADOW_HEIGHT = 0.02; // above the road, avoids z-fighting
 // A tighter, darker one under each tire, which is what plants the car on
@@ -110,7 +116,9 @@ export function buildVehicleMesh(envMap: THREE.Texture): VehicleMeshHandles {
 
   const collector = new PartCollector();
   addBody(collector.add, materials);
-  chassis.add(...collector.meshes());
+  const bodyMeshes = collector.meshes();
+  bakeOcclusion(bodyMeshes);
+  chassis.add(...bodyMeshes);
   const cockpit = buildCockpit(materials);
   chassis.add(cockpit.group);
 
@@ -143,8 +151,12 @@ export function buildVehicleMesh(envMap: THREE.Texture): VehicleMeshHandles {
     setSkyLight(intensity: number) {
       for (const material of litMaterials) material.envMapIntensity = intensity;
     },
-    update({ steer, brake, rpmFraction, cockpitView, dt }) {
-      cockpit.update(steer, rpmFraction);
+    update({ steer, brake, rpmFraction, gear, speed, cockpitView, dt }) {
+      cockpit.update({ steer, rpmFraction, gear, speed, dt });
+      const blur = THREE.MathUtils.smoothstep(speed / WHEEL_RADIUS, ...SPIN_BLUR_RAD_S);
+      materials.sidewall.opacity = 1 - blur;
+      materials.spunSidewall.opacity = blur;
+      materials.spunSpokes.opacity = blur * 0.55;
       cockpit.head.visible = !cockpitView;
       materials.rearLight.emissiveIntensity = brake > 0.1 ? 1.6 : 0.1;
       const rate = brake > brakeHeat ? BRAKE_HEAT_RATE : BRAKE_COOL_RATE;

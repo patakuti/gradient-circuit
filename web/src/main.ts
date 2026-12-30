@@ -753,6 +753,8 @@ async function main() {
       steer: vehicle.steer,
       brake: appliedBrake,
       rpmFraction: shift.rpm / DEFAULT_SHIFT_PARAMS.redlineRpm,
+      gear: shift.gear,
+      speed: vehicle.speed,
       cockpitView: cameraManager.current.id === "cockpit",
       dt: paused ? 0 : frameDt,
     });

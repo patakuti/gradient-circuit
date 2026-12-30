@@ -15,14 +15,20 @@ export interface Section {
   x?: number;
   /** 2 = ellipse, larger = squarer with rounded corners. */
   power?: number;
+  /** Pulls the lower half in toward the car's centerline by this share of the half width. */
+  undercut?: number;
 }
 
 /** Point on a section's outline. `angle` is from +x (0) through the top (PI/2). */
 function outline(section: Section, angle: number): THREE.Vector3 {
   const power = section.power ?? 3;
   const shape = (v: number) => Math.sign(v) * Math.abs(v) ** (2 / power);
+  const x = section.x ?? 0;
+  // Strongest a little below the middle, fading out at the belly.
+  const low = Math.max(0, -Math.sin(angle));
+  const tuck = (section.undercut ?? 0) * Math.sin(Math.PI * low ** 0.8) * Math.max(0, Math.cos(angle) * Math.sign(x));
   return new THREE.Vector3(
-    (section.x ?? 0) + section.halfWidth * shape(Math.cos(angle)),
+    x + section.halfWidth * (shape(Math.cos(angle)) - Math.sign(x) * tuck),
     (section.bottom + section.top) / 2 + ((section.top - section.bottom) / 2) * shape(Math.sin(angle)),
     section.z,
   );
@@ -55,7 +61,15 @@ function sectionAt(sections: Section[], z: number): Section {
     bottom: spline((s) => s.bottom),
     top: spline((s) => s.top),
     power: spline((s) => s.power ?? 3),
+    undercut: spline((s) => s.undercut ?? 0),
   };
+}
+
+/** How far out a centered body reaches at (y, z): where to attach parts to it. */
+export function surfaceX(sections: Section[], y: number, z: number): number {
+  const { halfWidth, bottom, top, power = 3 } = sectionAt(sections, z);
+  const height = Math.min(1, Math.abs((2 * y - top - bottom) / (top - bottom)));
+  return halfWidth * (1 - height ** power) ** (1 / power);
 }
 
 /** A grid of points (rows x columns) as an indexed surface with 0..1 UVs. */
@@ -87,24 +101,42 @@ function grid(rows: THREE.Vector3[][]): THREE.BufferGeometry {
 
 const AROUND = 40;
 
-/** Closed, smooth body through the sections (ordered front to back), with flat end caps. */
-export function loft(sections: Section[], stepM = 0.08): THREE.BufferGeometry[] {
+function ring(section: Section): THREE.Vector3[] {
+  // Starts underneath, where the seam in the normals is out of sight.
+  return Array.from({ length: AROUND + 1 }, (_, k) => outline(section, -Math.PI / 2 + (k / AROUND) * Math.PI * 2));
+}
+
+function cap(row: THREE.Vector3[], facingBack: boolean): THREE.BufferGeometry {
+  const center = row.slice(1).reduce((sum, p) => sum.add(p), new THREE.Vector3()).divideScalar(row.length - 1);
+  const centers = row.map(() => center);
+  return grid(facingBack ? [row, centers] : [centers, row]);
+}
+
+/** Smooth body through the sections (ordered front to back), closed by flat caps. */
+export function loft(sections: Section[], openFront = false, stepM = 0.05): THREE.BufferGeometry[] {
   const front = sections[0].z;
   const back = sections[sections.length - 1].z;
   const count = Math.max(2, Math.ceil((front - back) / stepM));
   const rows: THREE.Vector3[][] = [];
   for (let i = 0; i <= count; i++) {
     const section = sectionAt(sections, THREE.MathUtils.lerp(front, back, i / count));
-    const row: THREE.Vector3[] = [];
-    // Starts underneath, where the seam in the normals is out of sight.
-    for (let k = 0; k <= AROUND; k++) row.push(outline(section, -Math.PI / 2 + (k / AROUND) * Math.PI * 2));
-    rows.push(row);
+    rows.push(ring(section));
   }
-  const cap = (row: THREE.Vector3[], flip: boolean) => {
-    const center = row.slice(0, AROUND).reduce((sum, p) => sum.add(p), new THREE.Vector3()).divideScalar(AROUND);
-    return grid(flip ? [row, row.map(() => center)] : [row.map(() => center), row]);
+  const parts = [grid(rows), cap(rows[rows.length - 1], true)];
+  if (!openFront) parts.push(cap(rows[0], false));
+  return parts;
+}
+
+/** An intake in the open front of a body: rounded lip, and a duct leading `depth` inside. */
+export function mouth(section: Section, wall: number, depth: number): { lip: THREE.BufferGeometry; duct: THREE.BufferGeometry[] } {
+  const inset = (by: number, z: number) =>
+    ring({ ...section, halfWidth: section.halfWidth - by, bottom: section.bottom + by, top: section.top - by, z: section.z + z });
+  const inner = inset(wall, 0);
+  const deep = inset(wall * 1.5, -depth);
+  return {
+    lip: grid([inner, inset(wall * 0.8, wall * 0.45), inset(wall * 0.3, wall * 0.45), inset(0, 0)]),
+    duct: [grid([deep, inner]), cap(deep, false)],
   };
-  return [grid(rows), cap(rows[0], false), cap(rows[rows.length - 1], true)];
 }
 
 /**
@@ -152,27 +184,93 @@ export interface WingStation {
   angle: number;
 }
 
+/** Airfoil point at `t` (0 = leading edge, 1 = trailing edge) on the upper or lower face. */
+function wingPoint(station: WingStation, t: number, upper: boolean, thickness: number, lift = 0): THREE.Vector3 {
+  const half = thickness * 2.9 * (Math.sqrt(t) * 0.3 - t * 0.13 - t * t * 0.35 + t * t * t * 0.18) + 0.004 / station.chord;
+  const camber = -0.09 * 4 * t * (1 - t); // inverted: downforce
+  const along = t * station.chord;
+  const across = (camber + (upper ? half : -half)) * station.chord + (upper ? lift : -lift);
+  return new THREE.Vector3(
+    station.x,
+    station.y + along * Math.sin(station.angle) + across * Math.cos(station.angle),
+    station.z - along * Math.cos(station.angle) + across * Math.sin(station.angle),
+  );
+}
+
 /** A wing element through the stations (ordered from -x to +x), with a cambered airfoil section. */
-export function wing(stations: WingStation[], thickness = 0.1): THREE.BufferGeometry {
+export function wing(stations: WingStation[], thickness = 0.1): THREE.BufferGeometry[] {
   const POINTS = 14;
-  const rows = stations.map((station) => {
-    const row: THREE.Vector3[] = [];
-    for (let k = 0; k <= POINTS * 2; k++) {
-      const upper = k <= POINTS;
-      const t = upper ? k / POINTS : 2 - k / POINTS; // 0 = leading edge
-      const half = thickness * 2.9 * (Math.sqrt(t) * 0.3 - t * 0.13 - t * t * 0.35 + t * t * t * 0.18);
-      const camber = -0.06 * 4 * t * (1 - t); // inverted: downforce
-      const along = t * station.chord;
-      const across = (camber + (upper ? half : -half)) * station.chord;
-      row.push(
-        new THREE.Vector3(
-          station.x,
-          station.y + along * Math.sin(station.angle) + across * Math.cos(station.angle),
-          station.z - along * Math.cos(station.angle) + across * Math.sin(station.angle),
-        ),
-      );
-    }
-    return row;
+  const rows = stations.map((station) =>
+    Array.from({ length: POINTS * 2 + 2 }, (_, k) =>
+      k <= POINTS
+        ? wingPoint(station, (k / POINTS) ** 1.5, true, thickness)
+        : wingPoint(station, ((POINTS * 2 + 1 - k) / POINTS) ** 1.5, false, thickness),
+    ),
+  );
+  const tip = (row: THREE.Vector3[], left: boolean) => {
+    const center = row[0].clone().lerp(row[POINTS], 0.5);
+    const centers = row.map(() => center);
+    return grid(left ? [row, centers] : [centers, row]);
+  };
+  return [grid(rows), tip(rows[0], false), tip(rows[rows.length - 1], true)];
+}
+
+/** Part of a wing's rear (lower) face between two chord positions; reads left to right from behind the car. */
+export function wingPatch(stations: WingStation[], from: number, to: number, thickness = 0.1): THREE.BufferGeometry {
+  const rows = Array.from({ length: 5 }, (_, r) =>
+    [...stations].reverse().map((s) => wingPoint(s, THREE.MathUtils.lerp(from, to, r / 4), false, thickness, 0.003)),
+  );
+  return grid(rows);
+}
+
+/**
+ * An upright plate that may curve: `x(z, y)` is its middle, between
+ * `bottom(z)` and `top(z)`.
+ */
+export function curvedPlate(
+  zFront: number,
+  zBack: number,
+  bottom: (z: number) => number,
+  top: (z: number) => number,
+  x: (z: number, y: number) => number,
+  thickness: number,
+): THREE.BufferGeometry[] {
+  const ROWS = 24;
+  const COLUMNS = 10;
+  const face = (offset: number) =>
+    Array.from({ length: ROWS + 1 }, (_, r) => {
+      const z = THREE.MathUtils.lerp(zFront, zBack, r / ROWS);
+      return Array.from({ length: COLUMNS + 1 }, (_, c) => {
+        const y = THREE.MathUtils.lerp(bottom(z), top(z), c / COLUMNS);
+        return new THREE.Vector3(x(z, y) + offset, y, z);
+      });
+    });
+  const left = face(thickness / 2);
+  const right = face(-thickness / 2);
+  return [
+    grid(left),
+    grid(right.map((row) => [...row].reverse())),
+    grid(left.map((row, r) => [row[COLUMNS], right[r][COLUMNS]])),
+    grid(left.map((row, r) => [right[r][0], row[0]])),
+    grid([right[0], left[0]]),
+    grid([left[ROWS], right[ROWS]]),
+  ];
+}
+
+/** A tube along `curve` with an oval section: `size(t)` = [half width across, half height]. */
+export function sweep(curve: THREE.Curve<THREE.Vector3>, size: (t: number) => [number, number], steps = 72): THREE.BufferGeometry {
+  const up = new THREE.Vector3(0, 1, 0);
+  const rows = Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps;
+    const center = curve.getPoint(t);
+    const tangent = curve.getTangent(t);
+    const side = up.clone().cross(tangent).normalize();
+    const normal = tangent.clone().cross(side);
+    const [across, height] = size(t);
+    return Array.from({ length: 17 }, (_, k) => {
+      const a = (-k / 16) * Math.PI * 2;
+      return center.clone().addScaledVector(side, Math.cos(a) * across).addScaledVector(normal, Math.sin(a) * height);
+    });
   });
   return grid(rows);
 }

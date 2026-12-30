@@ -5,14 +5,21 @@
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { projectionOf } from "./materials";
 
 export class PartCollector {
   private readonly parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
 
   readonly add = (material: THREE.Material, ...geometries: THREE.BufferGeometry[]): void => {
     const list = this.parts.get(material) ?? [];
-    // Extrusions come unindexed; merging needs them all alike.
-    list.push(...geometries.map((g) => (g.index ? g.toNonIndexed() : g)));
+    for (const geometry of geometries) {
+      // Merging needs them alike: unindexed (extrusions come that way), with a color.
+      const part = geometry.index ? geometry.toNonIndexed() : geometry;
+      const count = part.getAttribute("position").count;
+      if (!part.getAttribute("color")) part.setAttribute("color", new THREE.BufferAttribute(new Float32Array(count * 3).fill(1), 3));
+      projectionOf(material)?.(part);
+      list.push(part);
+    }
     this.parts.set(material, list);
   };
 
